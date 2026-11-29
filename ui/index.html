@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AetherAI — disease to target</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@mui/material@5.15.20/umd/material-ui.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<style>body{margin:0;background:#f4f6f8}</style>
+</head><body><div id="root"></div>
+
+<script type="text/babel">
+const {
+  AppBar, Toolbar, Typography, Container, Paper, TextField, Button, Box, Chip, Alert,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, LinearProgress,
+  Tooltip, Stack, Accordion, AccordionSummary, AccordionDetails, Divider, Link,
+  ToggleButton, ToggleButtonGroup, Card, CardContent, Grid, createTheme, ThemeProvider,
+  CssBaseline, IconButton, Icon
+} = MaterialUI;
+const { useState } = React;
+
+const theme = createTheme({
+  palette: {
+    primary:   { main: '#1b5e5a' },
+    secondary: { main: '#6a4c93' },
+    background:{ default: '#f4f6f8' },
+  },
+  typography: { fontFamily: 'Roboto, sans-serif', h5: { fontWeight: 500 } },
+  shape: { borderRadius: 8 },
+});
+
+const EXAMPLES = [
+  'idiopathic pulmonary fibrosis',
+  'what should we target in ulcerative colitis?',
+  'find a new treatment for amyotrophic lateral sclerosis',
+  'psoriasis',
+];
+
+// A number the user should be able to interrogate, not just read.
+function ScoreCell({ value, title }) {
+  return (
+    <Tooltip title={title} arrow>
+      <Box component="span" sx={{ fontFamily: 'Roboto Mono', fontSize: 13 }}>
+        {value.toFixed(3)}
+      </Box>
+    </Tooltip>
+  );
+}
+
+function TargetRow({ t, i }) {
+  const lit = t.literature || {}, res = t.research || {};
+  return (
+    <TableRow hover sx={{ '&:last-child td': { border: 0 } }}>
+      <TableCell sx={{ color: 'text.disabled' }}>{i + 1}</TableCell>
+      <TableCell>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography sx={{ fontWeight: 600 }}>{t.symbol}</Typography>
+          {t.novel && (
+            <Tooltip arrow title="No drug-derived evidence: nobody has taken this target to the clinic for this disease.">
+              <Chip size="small" label="unexplored" color="secondary" variant="outlined" />
+            </Tooltip>
+          )}
+        </Stack>
+      </TableCell>
+      <TableCell align="right">
+        <ScoreCell value={t.blind} title="Our score, with evidence that exists only because a drug exists removed." />
+      </TableCell>
+      <TableCell align="right" sx={{ color: 'text.secondary' }}>
+        <ScoreCell value={t.published} title="The evidence provider's published score, which includes drug-derived evidence." />
+      </TableCell>
+      <TableCell align="right">
+        {t.drug_evidence > 0
+          ? <Tooltip arrow title="Strength of evidence that comes from drugs already in trials."><Chip size="small" label={t.drug_evidence.toFixed(2)} /></Tooltip>
+          : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
+      </TableCell>
+      <TableCell align="right">{lit.papers ?? <Tooltip arrow title={lit.error || 'lookup failed'}><span>⚠</span></Tooltip>}</TableCell>
+      <TableCell align="right" sx={{ color: 'text.secondary' }}>{lit.papers_since_2023 ?? '—'}</TableCell>
+      <TableCell align="right">
+        {res.trials > 0
+          ? <Tooltip arrow title={`${(res.phases || []).join(', ') || 'phase not stated'} · ${(res.statuses || []).join(', ')}`}>
+              <Chip size="small" color={res.recruiting ? 'primary' : 'default'} label={res.trials} />
+            </Tooltip>
+          : <Box component="span" sx={{ color: 'text.disabled' }}>{res.trials ?? '⚠'}</Box>}
+      </TableCell>
+      <TableCell align="center">
+        {t.structure?.available
+          ? <Tooltip arrow title="Predicted structure available. Reported, not scored — structure-based scoring failed its validation test.">
+              <Link href={t.structure.pdb_url} target="_blank" rel="noopener" underline="hover">model</Link>
+            </Tooltip>
+          : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function Trust({ ev, n }) {
+  const pct = Math.round((ev.circularity || 0) * 100);
+  return (
+    <Grid container spacing={2} sx={{ mb: 2 }}>
+      <Grid item xs={12} md={4}>
+        <Card variant="outlined"><CardContent>
+          <Typography variant="overline" color="text.secondary">Circularity</Typography>
+          <Typography variant="h4">{pct}%</Typography>
+          <Typography variant="body2" color="text.secondary">
+            of the published top 10 drops out once evidence derived from existing drugs is removed.
+          </Typography>
+        </CardContent></Card>
+      </Grid>
+      <Grid item xs={12} md={4}>
+        <Card variant="outlined"><CardContent>
+          <Typography variant="overline" color="text.secondary">Unexplored</Typography>
+          <Typography variant="h4">{ev.n_novel}<Typography component="span" variant="h6" color="text.secondary"> / {n}</Typography></Typography>
+          <Typography variant="body2" color="text.secondary">
+            shortlisted targets carry no drug-derived evidence at all.
+          </Typography>
+        </CardContent></Card>
+      </Grid>
+      <Grid item xs={12} md={4}>
+        <Card variant="outlined"><CardContent>
+          <Typography variant="overline" color="text.secondary">Already in trials</Typography>
+          <Typography variant="h4">{ev.n_in_trials}<Typography component="span" variant="h6" color="text.secondary"> / {n}</Typography></Typography>
+          <Typography variant="body2" color="text.secondary">
+            appear in at least one registered human study.
+          </Typography>
+        </CardContent></Card>
+      </Grid>
+    </Grid>
+  );
+}
+
+function App() {
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  const [n, setN] = useState(8);
+
+  async function ask(question) {
+    const text = (question ?? q).trim();
+    if (!text) return;
+    setQ(text); setBusy(true); setErr(null); setData(null);
+    try {
+      const r = await fetch(`/api/ask?q=${encodeURIComponent(text)}&n=${n}`);
+      const j = await r.json();
+      if (!j.ok) setErr(j.error); else setData(j);
+    } catch (e) { setErr(String(e)); }
+    setBusy(false);
+  }
+
+  return (
+    <ThemeProvider theme={theme}><CssBaseline />
+      <AppBar position="static" elevation={0} sx={{ bgcolor: 'primary.main' }}>
+        <Toolbar>
+          <Typography variant="h6" sx={{ fontWeight: 700, letterSpacing: '.02em' }}>AetherAI</Typography>
+          <Typography variant="body2" sx={{ ml: 2, opacity: .85 }}>
+            disease question → examined target shortlist
+          </Typography>
+          <Box sx={{ flexGrow: 1 }} />
+          <Chip size="small" label="non-commercial research" sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.5)' }} variant="outlined" />
+        </Toolbar>
+      </AppBar>
+
+      <Container maxWidth="lg" sx={{ py: 4 }}>
+        <Paper elevation={0} variant="outlined" sx={{ p: 3, mb: 3 }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+            <TextField
+              fullWidth autoFocus label="Ask about a disease"
+              placeholder="find a new treatment for idiopathic pulmonary fibrosis"
+              value={q} onChange={e => setQ(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && ask()}
+              helperText="Plain English. The disease is resolved to an indexed concept before anything else runs."
+            />
+            <Box>
+              <Button variant="contained" size="large" onClick={() => ask()} disabled={busy}
+                      sx={{ height: 56, px: 4 }}>
+                {busy ? 'Working…' : 'Ask'}
+              </Button>
+            </Box>
+          </Stack>
+          <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ pt: .6 }}>Try:</Typography>
+            {EXAMPLES.map(x => (
+              <Chip key={x} label={x} size="small" variant="outlined" onClick={() => ask(x)} />
+            ))}
+          </Stack>
+        </Paper>
+
+        {busy && <LinearProgress sx={{ mb: 3 }} />}
+        {err && <Alert severity="error" sx={{ mb: 3 }}>{err}</Alert>}
+
+        {data && (<>
+          <Stack direction="row" spacing={2} alignItems="baseline" sx={{ mb: 1 }}>
+            <Typography variant="h5">{data.concept.name}</Typography>
+            <Chip size="small" label={data.concept.id} variant="outlined" />
+            <Typography variant="body2" color="text.secondary">{data.seconds}s</Typography>
+          </Stack>
+
+          {data.concept.warnings.map((w, i) => (
+            <Alert key={i} severity="warning" sx={{ mb: 1 }}>{w}</Alert>
+          ))}
+
+          <Box sx={{ mt: 3 }}><Trust ev={data.evidence} n={data.targets.length} /></Box>
+
+          <Paper variant="outlined" sx={{ mb: 3 }}>
+            <Box sx={{ p: 2, pb: 1 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Candidate targets</Typography>
+              <Typography variant="body2" color="text.secondary">
+                Ranked on evidence that is <strong>not</strong> downstream of an existing drug.
+                Hover any figure for what it means.
+              </Typography>
+            </Box>
+            <TableContainer>
+              <Table size="small">
+                <TableHead><TableRow>
+                  <TableCell>#</TableCell><TableCell>Target</TableCell>
+                  <TableCell align="right">Blind</TableCell>
+                  <TableCell align="right">Published</TableCell>
+                  <TableCell align="right">Drug evid.</TableCell>
+                  <TableCell align="right">Papers</TableCell>
+                  <TableCell align="right">Since '23</TableCell>
+                  <TableCell align="right">Trials</TableCell>
+                  <TableCell align="center">Structure</TableCell>
+                </TableRow></TableHead>
+                <TableBody>
+                  {data.targets.map((t, i) => <TargetRow key={t.symbol} t={t} i={i} />)}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Paper>
+
+          {(data.gaps.length > 0 || data.evidence.failures.length > 0) && (
+            <Alert severity="info" icon={false} sx={{ mb: 3 }}>
+              <Typography variant="subtitle2" gutterBottom>What this run did not do</Typography>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {data.evidence.failures.map((f, i) => <li key={'f' + i}><strong>Lookup failed:</strong> {f}</li>)}
+                {data.gaps.map((g, i) => <li key={'g' + i}>{g}</li>)}
+                <li>No molecule was designed, and nothing here has been tested in a laboratory.</li>
+              </ul>
+            </Alert>
+          )}
+
+          <Accordion variant="outlined" disableGutters>
+            <AccordionSummary expandIcon={<Icon>expand_more</Icon>}>
+              <Typography variant="subtitle2">Full report (markdown)</Typography>
+            </AccordionSummary>
+            <AccordionDetails>
+              <Box component="pre" sx={{ fontFamily: 'Roboto Mono', fontSize: 12,
+                   whiteSpace: 'pre-wrap', m: 0 }}>{data.report_markdown}</Box>
+            </AccordionDetails>
+          </Accordion>
+        </>)}
+
+        {!data && !busy && !err && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 6, textAlign: 'center' }}>
+            Every figure this returns is a lookup or a measurement. None is a language model's opinion.
+          </Typography>
+        )}
+      </Container>
+    </ThemeProvider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script></body></html>

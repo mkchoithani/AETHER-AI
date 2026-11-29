@@ -1,0 +1,8 @@
+# BioBridge core needs nothing beyond the standard library: every source is a
+# public HTTPS endpoint read with urllib. That is deliberate -- a research tool
+# that cannot be installed is not a research tool.
+
+# The tractability stage (biobridge/haravara.py) additionally needs Hara Vara,
+# which brings RDKit, scikit-learn and numpy. It is optional and the pipeline
+# reports its absence rather than skipping the stage silently.
+#   see: docs/tractability.md

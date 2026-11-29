@@ -1,0 +1,77 @@
+"""ORCHESTRATOR AGENT — sequences the stages and keeps their failures separate.
+
+Its only real job is refusing to let one stage's silence look like another
+stage's finding. Every stage can fail independently; none of them is allowed to
+fail quietly.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from . import agents, discovery, gated, sources, structure, translator, validation
+
+
+@dataclass
+class Run:
+    question: str
+    concept: object | None = None
+    targets: list = field(default_factory=list)
+    evidence: object | None = None
+    gaps: list[str] = field(default_factory=list)
+    seconds: float = 0.0
+
+
+def run(question: str, *, shortlist: int = 8, examine: int = 0,
+        refresh: bool = False, log=lambda *a: None) -> Run:
+    """One pass of the platform.
+
+    `examine` is the number of targets put through the chemistry examiner, which
+    downloads a full activity dataset and fits a model per target. It defaults to
+    zero so that an exploratory question stays interactive.
+    """
+    t0 = time.time()
+    out = Run(question=question)
+
+    log("[1/6] biology translator")
+    out.concept = translator.translate(question, refresh=refresh)
+    log(f"      {question!r} -> {out.concept.name} ({out.concept.disease_id})")
+    for w in out.concept.warnings:
+        log(f"      ! {w}")
+
+    log("[2/6] disease agent")
+    ranked = agents.disease_agent(out.concept.disease_id, size=max(60, shortlist),
+                                  refresh=refresh)
+    out.targets = ranked[:shortlist]
+    log(f"      {len(ranked)} associated targets, shortlisting {len(out.targets)}")
+
+    log("[3/6] literature + research agents")
+    for t in out.targets:
+        t.literature = agents.literature_agent(t.symbol, out.concept.name, refresh=refresh)
+        t.research = agents.research_agent(t.symbol, out.concept.name, refresh=refresh)
+        log(f"      {t.symbol:10s} papers {t.literature.get('papers')}  "
+            f"trials {t.research.get('trials')}")
+
+    log("[4/6] structure")
+    for t in out.targets:
+        t.structure = structure.structure_for(t.uniprot, refresh=refresh)
+
+    if examine:
+        log(f"[5/6] chemistry examiner on the top {examine}")
+        for t in out.targets[:examine]:
+            t.tractability = discovery.examine(t.symbol, t.uniprot, refresh=refresh)
+            log(f"      {t.tractability.line()}")
+    else:
+        log("[5/6] chemistry examiner skipped (examine=0)")
+        out.gaps.append("The chemistry examiner was not run for this query. It is the "
+                        "only stage grounded in measurement; pass examine=N to run it.")
+
+    log("[6/6] evidence & validation")
+    out.evidence = validation.validate(out.targets, out.concept)
+
+    for g in gated.status():
+        if not g["available"]:
+            out.gaps.append(f"{g['tool']} was not run: {g['blocker']}")
+
+    out.seconds = round(time.time() - t0, 1)
+    return out
