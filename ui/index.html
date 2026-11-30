@@ -11,28 +11,51 @@
 <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
 <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
 <style>
-  :root { --bg:#05070a; --ink:#e8eef5; --dim:#7d8da0; --teal:#2ee6c5; --violet:#8b7bff; }
-  * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
-              font-family:Inter,system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
-  #bg { position:fixed; inset:0; z-index:0; }
-  #root { position:relative; z-index:1; }
-  ::selection { background:rgba(46,230,197,.25); }
-  ::-webkit-scrollbar { width:10px; height:10px; }
-  ::-webkit-scrollbar-thumb { background:#1a2430; border-radius:6px; }
-  ::-webkit-scrollbar-track { background:transparent; }
-  .glass { background:rgba(14,20,28,.62); backdrop-filter:blur(18px) saturate(140%);
-           border:1px solid rgba(255,255,255,.07); }
-  .rise { animation:rise .7s cubic-bezier(.2,.8,.2,1) both; }
-  @keyframes rise { from{opacity:0;transform:translateY(22px)} to{opacity:1;transform:none} }
-  .shimmer { background:linear-gradient(100deg,#0e141c 20%,#18222e 40%,#0e141c 60%);
-             background-size:300% 100%; animation:sh 1.4s linear infinite; }
-  @keyframes sh { to { background-position:-150% 0 } }
-  .viewer { position:relative; width:100%; height:380px; border-radius:12px; overflow:hidden;
-            background:radial-gradient(circle at 50% 40%, #0d1620 0%, #05070a 70%); }
-  .viewer canvas { outline:none !important; }
+  :root{
+    --bg:#f7f8fa; --ink:#0f1821; --dim:#5d6b7a; --line:rgba(15,24,33,.08);
+    --teal:#0d9488; --violet:#6d5ae0; --amber:#b4700a;
+    --card:rgba(255,255,255,.72);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+
+  /* Aurora mesh: three slow blurred fields. Light, but not flat white — the page
+     has depth without a single hard edge. */
+  #aurora{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+  #aurora span{position:absolute;display:block;border-radius:50%;filter:blur(90px);opacity:.55}
+  #aurora .a{width:46vw;height:46vw;left:-8vw;top:-10vw;
+    background:radial-gradient(circle,#7fe7d3 0%,rgba(127,231,211,0) 70%);animation:drift1 26s ease-in-out infinite}
+  #aurora .b{width:40vw;height:40vw;right:-6vw;top:4vh;
+    background:radial-gradient(circle,#b9b0ff 0%,rgba(185,176,255,0) 70%);animation:drift2 32s ease-in-out infinite}
+  #aurora .c{width:38vw;height:38vw;left:28vw;bottom:-14vw;
+    background:radial-gradient(circle,#ffd9c0 0%,rgba(255,217,192,0) 70%);animation:drift3 38s ease-in-out infinite}
+  @keyframes drift1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(6vw,5vh) scale(1.12)}}
+  @keyframes drift2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-5vw,7vh) scale(1.08)}}
+  @keyframes drift3{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(4vw,-6vh) scale(1.15)}}
+
+  #bg{position:fixed;inset:0;z-index:1;pointer-events:none}
+  #root{position:relative;z-index:2}
+  ::selection{background:rgba(13,148,136,.18)}
+  ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-thumb{background:#cdd6df;border-radius:6px;border:3px solid var(--bg)}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  .glass{background:var(--card);backdrop-filter:blur(22px) saturate(160%);
+    border:1px solid rgba(255,255,255,.75);
+    box-shadow:0 1px 2px rgba(15,24,33,.04), 0 12px 32px -12px rgba(15,24,33,.14)}
+  .rise{animation:rise .75s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+  .shimmer{background:linear-gradient(100deg,#eef1f5 20%,#f8fafc 40%,#eef1f5 60%);
+    background-size:300% 100%;animation:sh 1.5s linear infinite}
+  @keyframes sh{to{background-position:-150% 0}}
+  .viewer{position:relative;width:100%;height:380px;border-radius:14px;overflow:hidden;
+    background:radial-gradient(circle at 50% 35%, #ffffff 0%, #eef2f6 72%);
+    border:1px solid var(--line)}
+  .viewer canvas{outline:none !important}
 </style>
 </head><body>
+<div id="aurora"><span class="a"></span><span class="b"></span><span class="c"></span></div>
 <canvas id="bg"></canvas><div id="root"></div>
 
 <script>
@@ -68,14 +91,14 @@
         const a = pts[i], b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
         if (d < LINK) {
           const t = 1 - d / LINK;
-          x.strokeStyle = `rgba(46,230,197,${t * .13})`;
+          x.strokeStyle = `rgba(13,148,136,${t * .10})`;
           x.lineWidth = devicePixelRatio * .6;
           x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke();
         }
       }
       const p = pts[i], dm = Math.hypot(p.x - mouse.x, p.y - mouse.y);
       const glow = dm < 220 * devicePixelRatio ? 1 - dm / (220 * devicePixelRatio) : 0;
-      x.fillStyle = `rgba(${139 + glow * 100},${123 + glow * 100},255,${.22 + glow * .5})`;
+      x.fillStyle = `rgba(${109 - glow * 40},${90 - glow * 30},224,${.20 + glow * .45})`;
       x.beginPath(); x.arc(p.x, p.y, p.r + glow * 2, 0, 7); x.fill();
     }
     requestAnimationFrame(frame);
@@ -94,12 +117,12 @@ const { useState, useEffect, useRef } = React;
 
 const theme = createTheme({
   palette: {
-    mode: 'dark',
-    primary:   { main: '#2ee6c5' },
-    secondary: { main: '#8b7bff' },
-    background:{ default: 'transparent', paper: 'rgba(14,20,28,.72)' },
-    text:      { primary: '#e8eef5', secondary: '#7d8da0' },
-    divider:   'rgba(255,255,255,.08)',
+    mode: 'light',
+    primary:   { main: '#0d9488' },
+    secondary: { main: '#6d5ae0' },
+    background:{ default: 'transparent', paper: 'rgba(255,255,255,.75)' },
+    text:      { primary: '#0f1821', secondary: '#5d6b7a' },
+    divider:   'rgba(15,24,33,.08)',
   },
   typography: {
     fontFamily: 'Inter, system-ui, sans-serif',
@@ -110,7 +133,7 @@ const theme = createTheme({
   shape: { borderRadius: 12 },
   components: {
     MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
-    MuiTableCell: { styleOverrides: { root: { borderColor: 'rgba(255,255,255,.06)' } } },
+    MuiTableCell: { styleOverrides: { root: { borderColor: 'rgba(15,24,33,.07)' } } },
   },
 });
 
@@ -150,18 +173,27 @@ function Structure({ url, symbol }) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const pdb = await res.text();
         if (dead) return;
-        viewer = $3Dmol.createViewer(box.current, { backgroundColor: 0x05070a, antialias: true });
+        viewer = $3Dmol.createViewer(box.current, { backgroundColor: 0xffffff, antialias: true });
         viewer.addModel(pdb, 'pdb');
         // colour by pLDDT, which AlphaFold stores in the B-factor column:
         // this is the model's own confidence, not decoration.
-        // Colour by pLDDT, which AlphaFold stores in the B-factor column. The
-        // named-gradient form is used deliberately: an earlier version called
-        // $3Dmol.Gradient.normalize, which does not exist (it is normalizeValue),
-        // and the resulting throw inside setStyle left a correctly sized canvas
-        // rendering nothing at all -- a blank panel, with no console error.
-        viewer.setStyle({}, { cartoon: {
-          colorscheme: { prop: 'b', gradient: 'roygb', min: 90, max: 50 },
-          thickness: .35, arrows: true } });
+        // Colour by pLDDT, which AlphaFold stores in the B-factor column, using
+        // AlphaFold DB's OWN four-band convention so the colours mean to a
+        // biologist what they mean everywhere else they have seen them.
+        //
+        // Two bugs are buried here, both worth the comment. The first version
+        // called $3Dmol.Gradient.normalize, which does not exist (it is
+        // normalizeValue); the throw happened inside setStyle, so the canvas was
+        // created at the right size and rendered nothing, with no console error.
+        // The second used the built-in 'roygb' ramp with an inverted range, which
+        // DID render -- and put red on the most confident residues while the
+        // legend underneath said red meant 'very low'. A picture that is exactly
+        // backwards is worse than a blank one, because it looks like a finding.
+        const plddt = atom => atom.b > 90 ? '#0053d6'   // very high
+                            : atom.b > 70 ? '#65cbf3'   // confident
+                            : atom.b > 50 ? '#ffdb13'   // low
+                            :               '#ff7d45';  // very low
+        viewer.setStyle({}, { cartoon: { colorfunc: plddt, thickness: .35, arrows: true } });
         viewer.zoomTo(); viewer.zoom(1.25); viewer.render(); viewer.spin('y', .4);
         setState('ok');
       } catch (e) { if (!dead) setState('fail:' + e.message); }
@@ -181,7 +213,8 @@ function Structure({ url, symbol }) {
         <Typography variant="caption" color="text.secondary">
           Coloured by the model's own confidence (pLDDT):
         </Typography>
-        {[['very low', '#ef5a5a'], ['uncertain', '#f5d547'], ['confident', '#2ee6c5']].map(([l, c]) => (
+        {[['very low <50', '#ff7d45'], ['low', '#ffdb13'], ['confident', '#65cbf3'],
+          ['very high >90', '#0053d6']].map(([l, c]) => (
           <Stack key={l} direction="row" spacing={.7} alignItems="center">
             <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: c }} />
             <Typography variant="caption" color="text.secondary">{l}</Typography>
@@ -224,7 +257,7 @@ function TargetRow({ t, i }) {
         <Stack direction="row" spacing={1.2} alignItems="center">
           <Typography sx={{ fontWeight: 600, fontSize: 15, letterSpacing: '.01em' }}>{t.symbol}</Typography>
           {t.novel && <Chip size="small" label="unexplored" sx={{ height: 20, fontSize: 10,
-            color: 'secondary.main', borderColor: 'rgba(139,123,255,.4)' }} variant="outlined" />}
+            color: 'secondary.main', borderColor: 'rgba(109,90,224,.35)', bgcolor:'rgba(109,90,224,.06)' }} variant="outlined" />}
           {st.available && <Box component="span" className="material-icons-round"
             sx={{ fontSize: 16, color: open ? 'primary.main' : 'text.secondary',
                   transition: '.2s', transform: open ? 'rotate(180deg)' : 'none' }}>expand_more</Box>}
@@ -233,9 +266,9 @@ function TargetRow({ t, i }) {
       <TableCell sx={{ width: 180 }}>
         <Tooltip arrow title="Our score. Evidence that exists only because a drug exists is removed.">
           <Box>
-            <Box sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(255,255,255,.06)', mb: .6 }}>
+            <Box sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(15,24,33,.07)', mb: .6 }}>
               <Box sx={{ height: 4, borderRadius: 2, width: `${bar}%`,
-                background: 'linear-gradient(90deg,#2ee6c5,#8b7bff)' }} />
+                background: 'linear-gradient(90deg,#0d9488,#6d5ae0)' }} />
             </Box>
             <Typography sx={{ fontFamily: 'JetBrains Mono', fontSize: 12, color: 'text.secondary' }}>
               {t.blind.toFixed(3)}
@@ -250,28 +283,28 @@ function TargetRow({ t, i }) {
         {t.drug_evidence > 0
           ? <Tooltip arrow title="Evidence coming from drugs already in trials. Excluded from the blind score.">
               <Chip size="small" label={t.drug_evidence.toFixed(2)} sx={{ height: 20, fontSize: 11,
-                fontFamily: 'JetBrains Mono', bgcolor: 'rgba(245,213,71,.12)', color: '#f5d547' }} />
+                fontFamily: 'JetBrains Mono', bgcolor: 'rgba(180,112,10,.10)', color: '#b4700a' }} />
             </Tooltip>
-          : <Box component="span" sx={{ color: 'rgba(255,255,255,.18)' }}>—</Box>}
+          : <Box component="span" sx={{ color: 'rgba(15,24,33,.22)' }}>—</Box>}
       </TableCell>
       <TableCell align="right" sx={{ fontFamily: 'JetBrains Mono', fontSize: 12 }}>
-        {lit.papers ?? <Tooltip arrow title={lit.error || 'lookup failed'}><span style={{color:'#f5d547'}}>⚠</span></Tooltip>}
+        {lit.papers ?? <Tooltip arrow title={lit.error || 'lookup failed'}><span style={{color:'#b4700a'}}>⚠</span></Tooltip>}
       </TableCell>
       <TableCell align="right">
         {res.trials > 0
           ? <Tooltip arrow title={`${(res.phases||[]).join(', ')||'phase not stated'} · ${(res.statuses||[]).join(', ')}`}>
               <Chip size="small" label={res.trials} sx={{ height: 20, fontSize: 11,
                 fontFamily: 'JetBrains Mono',
-                bgcolor: res.recruiting ? 'rgba(46,230,197,.14)' : 'rgba(255,255,255,.06)',
+                bgcolor: res.recruiting ? 'rgba(13,148,136,.13)' : 'rgba(15,24,33,.05)',
                 color: res.recruiting ? 'primary.main' : 'text.secondary' }} />
             </Tooltip>
-          : <Box component="span" sx={{ color: 'rgba(255,255,255,.18)' }}>{res.trials ?? '⚠'}</Box>}
+          : <Box component="span" sx={{ color: 'rgba(15,24,33,.22)' }}>{res.trials ?? '⚠'}</Box>}
       </TableCell>
     </TableRow>
     <TableRow>
       <TableCell colSpan={7} sx={{ p: 0, border: 0 }}>
         <Collapse in={open} timeout={350} unmountOnExit>
-          <Box sx={{ p: 3, bgcolor: 'rgba(255,255,255,.015)' }}>
+          <Box sx={{ p: 3, bgcolor: 'rgba(13,148,136,.035)' }}>
             <Grid container spacing={3}>
               <Grid item xs={12} md={7}>
                 <Structure url={st.pdb_url} symbol={t.symbol} />
@@ -283,15 +316,15 @@ function TargetRow({ t, i }) {
                     <Box key={k}>
                       <Stack direction="row" justifyContent="space-between">
                         <Typography variant="caption" sx={{
-                          color: ['known_drug','clinical'].includes(k) ? '#f5d547' : 'text.secondary' }}>
+                          color: ['known_drug','clinical'].includes(k) ? '#b4700a' : 'text.secondary' }}>
                           {k.replace(/_/g, ' ')}
                           {['known_drug','clinical'].includes(k) && ' (excluded)'}
                         </Typography>
                         <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono' }}>{v.toFixed(3)}</Typography>
                       </Stack>
-                      <Box sx={{ height: 3, borderRadius: 2, bgcolor: 'rgba(255,255,255,.05)' }}>
+                      <Box sx={{ height: 3, borderRadius: 2, bgcolor: 'rgba(15,24,33,.06)' }}>
                         <Box sx={{ height: 3, borderRadius: 2, width: `${v * 100}%`,
-                          bgcolor: ['known_drug','clinical'].includes(k) ? '#f5d547' : 'primary.main',
+                          bgcolor: ['known_drug','clinical'].includes(k) ? '#d08a1a' : 'primary.main',
                           opacity: ['known_drug','clinical'].includes(k) ? .55 : .8 }} />
                       </Box>
                     </Box>
@@ -337,11 +370,11 @@ function App() {
       <Box sx={{ minHeight: '100vh' }}>
         <Toolbar sx={{ px: { xs: 2, md: 6 }, py: 3 }}>
           <Typography sx={{ fontWeight: 600, fontSize: 19, letterSpacing: '-.02em' }}>
-            Aether<Box component="span" sx={{ color: 'primary.main' }}>AI</Box>
+            Aether<Box component="span" sx={{ background:'linear-gradient(92deg,#0d9488,#6d5ae0)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>AI</Box>
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
           <Chip size="small" variant="outlined" label="non-commercial research"
-                sx={{ fontSize: 11, borderColor: 'rgba(255,255,255,.14)', color: 'text.secondary' }} />
+                sx={{ fontSize: 11, borderColor: 'rgba(15,24,33,.14)', color: 'text.secondary' }} />
         </Toolbar>
 
         <Container maxWidth="lg" sx={{ pb: 10 }}>
@@ -350,7 +383,7 @@ function App() {
               <Typography sx={{ fontSize: { xs: 40, md: 66 }, fontWeight: 200,
                    letterSpacing: '-.035em', lineHeight: 1.05 }}>
                 From a question<br />
-                <Box component="span" sx={{ background: 'linear-gradient(92deg,#2ee6c5,#8b7bff)',
+                <Box component="span" sx={{ background: 'linear-gradient(92deg,#0d9488,#6d5ae0)',
                      WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
                   to a target
                 </Box>
@@ -363,7 +396,7 @@ function App() {
           )}
 
           <Box className="glass rise" sx={{ p: 1, borderRadius: 4, maxWidth: 760, mx: 'auto',
-               boxShadow: '0 20px 60px rgba(0,0,0,.5)' }}>
+               boxShadow: '0 2px 4px rgba(15,24,33,.04), 0 24px 56px -20px rgba(15,24,33,.22)' }}>
             <TextField
               fullWidth variant="standard" autoFocus value={q}
               onChange={e => setQ(e.target.value)}
@@ -376,8 +409,8 @@ function App() {
                   <Box className="material-icons-round" sx={{ color: 'primary.main' }}>search</Box>
                 </InputAdornment>,
                 endAdornment: <Button variant="contained" onClick={() => ask()} disabled={busy}
-                  sx={{ borderRadius: 3, px: 3, py: 1.1, fontWeight: 600, color: '#04150f',
-                        background: 'linear-gradient(92deg,#2ee6c5,#48d8ff)' }}>
+                  sx={{ borderRadius: 3, px: 3, py: 1.1, fontWeight: 600, color: '#ffffff',
+                        background: 'linear-gradient(92deg,#0d9488,#13b8a6)' }}>
                   {busy ? 'Working' : 'Ask'}</Button>
               }} />
           </Box>
@@ -385,7 +418,7 @@ function App() {
           <Stack direction="row" spacing={1} sx={{ mt: 2.5, justifyContent: 'center', flexWrap: 'wrap', gap: 1 }}>
             {EXAMPLES.map(x => (
               <Chip key={x} label={x} size="small" variant="outlined" onClick={() => ask(x)}
-                sx={{ fontSize: 11.5, borderColor: 'rgba(255,255,255,.1)', color: 'text.secondary',
+                sx={{ fontSize: 11.5, borderColor: 'rgba(15,24,33,.12)', color: 'text.secondary',
                       '&:hover': { borderColor: 'primary.main', color: 'primary.main' } }} />
             ))}
           </Stack>
@@ -413,13 +446,13 @@ function App() {
             ))}
 
             <Grid container spacing={2} sx={{ mb: 4, mt: 1 }}>
-              <Grid item xs={12} md={4}><Metric label="Circularity" accent="#f5d547"
+              <Grid item xs={12} md={4}><Metric label="Circularity" accent="#b4700a"
                 value={Math.round(data.evidence.circularity * 100)} suffix="%" dp={0}
                 caption="of the published top 10 drops out once evidence derived from existing drugs is removed." /></Grid>
-              <Grid item xs={12} md={4}><Metric label="Unexplored" accent="#8b7bff"
+              <Grid item xs={12} md={4}><Metric label="Unexplored" accent="#6d5ae0"
                 value={data.evidence.n_novel} dp={0}
                 caption={`of ${data.targets.length} shortlisted targets carry no drug-derived evidence at all.`} /></Grid>
-              <Grid item xs={12} md={4}><Metric label="Already in trials" accent="#2ee6c5"
+              <Grid item xs={12} md={4}><Metric label="Already in trials" accent="#0d9488"
                 value={data.evidence.n_in_trials} dp={0}
                 caption="appear in at least one registered human study." /></Grid>
             </Grid>
@@ -448,12 +481,12 @@ function App() {
 
             {(data.gaps.length || data.evidence.failures.length) > 0 && (
               <Box className="glass" sx={{ mt: 3, p: 3, borderRadius: 3,
-                   borderLeft: '2px solid rgba(245,213,71,.5)' }}>
+                   borderLeft: '3px solid #d08a1a' }}>
                 <Typography variant="overline" color="text.secondary">What this run did not do</Typography>
                 <Stack spacing={1} sx={{ mt: 1.5 }}>
                   {data.evidence.failures.map((f, i) => (
                     <Typography key={'f'+i} variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>
-                      <strong style={{ color: '#f5d547' }}>Lookup failed:</strong> {f}
+                      <strong style={{ color: '#b4700a' }}>Lookup failed:</strong> {f}
                     </Typography>))}
                   {data.gaps.map((g, i) => (
                     <Typography key={'g'+i} variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{g}</Typography>))}
