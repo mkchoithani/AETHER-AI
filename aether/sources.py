@@ -27,6 +27,7 @@ CTGOV = "https://clinicaltrials.gov/api/v2/studies"
 ENSEMBL = "https://rest.ensembl.org"
 UNIPROT = "https://rest.uniprot.org/uniprotkb"
 EUROPEPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+PUBCHEM = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
 
 
 class SourceError(RuntimeError):
@@ -36,7 +37,7 @@ class SourceError(RuntimeError):
 # NCBI asks unauthenticated clients to stay under 3 requests a second and blocks
 # IPs that do not. A benchmark sweep makes hundreds of calls, so the limiter is
 # here rather than left to each caller to remember.
-_RATE = {"pubmed": 0.34, "europepmc": 0.2}
+_RATE = {"pubmed": 0.34, "europepmc": 0.2, "pubchem": 0.25}
 _last: dict[str, float] = {}
 
 
@@ -232,6 +233,31 @@ def _xml_to_text(xml: bytes) -> str:
                    flags=re.S)
     txt = re.sub(rb"<[^>]+>", b" ", chunk).decode("utf-8", "replace")
     return " ".join(txt.split())
+
+
+def pubchem_compound(name: str, refresh: bool = False) -> dict | None:
+    """Look a compound up by name. Returns None when PubChem has no such name.
+
+    PubChem answers 404 for an unknown name, which is a real answer about the
+    compound and not a failure to reach the service. The two must not collapse.
+    """
+    # "SMILES" is the stereochemistry-bearing field. PubChem also serves
+    # "ConnectivitySMILES", which silently DROPS stereocentres -- atorvastatin
+    # comes back with its two @ markers gone. Taking that one would have made
+    # the computed stereocentre count zero for every chiral drug, which is a
+    # wrong number about a real molecule rather than a missing one.
+    props = ("MolecularFormula,MolecularWeight,SMILES,InChIKey,"
+             "XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,"
+             "RotatableBondCount,Charge,IUPACName")
+    url = f"{PUBCHEM}/compound/name/{urllib.parse.quote(name)}/property/{props}/JSON"
+    try:
+        out = _get(url, kind="pubchem", key=f"name:{name}", refresh=refresh)
+    except SourceError as exc:
+        if "404" in str(exc):
+            return None
+        raise
+    rows = (out.get("PropertyTable") or {}).get("Properties") or []
+    return rows[0] if rows else None
 
 
 def clinical_trials(condition: str, intervention: str | None = None,

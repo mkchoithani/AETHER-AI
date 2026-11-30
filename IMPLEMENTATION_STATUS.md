@@ -32,8 +32,8 @@ Its real weaknesses, measured not guessed:
 | C. Disease Intelligence | **built** | Open Targets, blind + published scoring |
 | D. Gene Intelligence | **built this branch** | Ensembl + UniProt, curated only |
 | E. CRISPR Knowledge | **built** | independent, literature-backed, research-level only — no protocols, no guide design |
-| F. Structure Intelligence | **partial** | AlphaFold DB live; no adapter interface, no Boltz-2/Chai-1/Protenix/ESMFold |
-| G. Molecular Intelligence | **not built** | needs RDKit + PubChem |
+| F. Structure Intelligence | **built** | model adapter interface; 6 backends registered (AlphaFold DB live, AF3/Boltz-2/Chai-1/Protenix/ESMFold declaring blockers); emits Evidence graded PREDICTED |
+| G. Molecular Intelligence | **built** | RDKit computed descriptors + PubChem lookup, kept apart; Tanimoto similarity; Lipinski counted never enforced |
 | H. Generative Chemistry | **not built** | |
 | I. ADMET Intelligence | **not built** | |
 | J. Retrosynthesis | **not built** | |
@@ -83,11 +83,13 @@ with an explicit pseudokinase exclusion list and pinned by two tests.
 
 ## F. Phase 1 remaining
 
-1. **Europe PMC full text** for open-access records (titles and abstracts only today).
-2. **Structure agent provenance** — the disease agent now emits `Evidence`; the
-   structure agent still returns a plain dict.
-3. **Retries and backoff** in the orchestrator. Failures are isolated and
-   recorded, but not retried.
+1. ~~Europe PMC full text~~ — **done**, open-access records only, conclusions quoted verbatim.
+2. ~~Structure agent provenance~~ — **done**, graded PREDICTED.
+3. ~~Retries and backoff~~ — **done**, selective: 408/429/5xx retried, 404/400 not.
+4. **Molecular agent is not yet wired into the orchestrator** — it is callable
+   and tested, but no intent routes to it, because the platform has no compound
+   to characterise until a chemistry stage produces one.
+5. **Backend capability matrix is not surfaced in the UI.**
 4. ~~UI surfacing of the plan, evidence grades and execution trace~~ — **done**.
    The interface now draws the research plan (intent, execution waves, what was
    skipped and why, per-agent timing), the evidence trail as a graded bar, and
