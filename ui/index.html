@@ -243,13 +243,104 @@ function Metric({ label, value, suffix, dp, caption, accent }) {
   );
 }
 
+/* ── the chemistry examiner: the only stage that touches measured outcomes ── */
+function Examiner({ symbol, uniprot }) {
+  const [state, setState] = useState('idle');   // idle | running | done | failed
+  const [res, setRes] = useState(null);
+
+  async function run() {
+    setState('running');
+    try {
+      const r = await fetch(`/api/examine?symbol=${encodeURIComponent(symbol)}`
+                            + (uniprot ? `&uniprot=${encodeURIComponent(uniprot)}` : ''));
+      const j = await r.json();
+      setRes(j); setState(j.ran ? 'done' : 'failed');
+    } catch (e) { setRes({ verdict: String(e) }); setState('failed'); }
+  }
+
+  const SPLITS = [
+    ['random',   'Compounds like the training set', 'tells you almost nothing'],
+    ['scaffold', 'Chemotypes never seen before',    'the honest read'],
+    ['time',     'Compounds made later',            'what production actually faces'],
+  ];
+
+  if (state === 'idle') return (
+    <Box sx={{ mt: 2.5 }}>
+      <Button size="small" variant="outlined" onClick={run}
+        startIcon={<Box className="material-icons-round" sx={{ fontSize: 17 }}>science</Box>}
+        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 500 }}>
+        Run the chemistry examiner
+      </Button>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: .8 }}>
+        Downloads every measured potency value for {symbol} and asks whether a model can
+        predict compounds it has never seen. Takes roughly a minute.
+      </Typography>
+    </Box>
+  );
+
+  if (state === 'running') return (
+    <Box sx={{ mt: 2.5 }}>
+      <LinearProgress sx={{ height: 3, borderRadius: 2, mb: 1 }} />
+      <Typography variant="caption" color="text.secondary">
+        Fetching {symbol}'s measured activity data and fitting three models…
+      </Typography>
+    </Box>
+  );
+
+  if (state === 'failed') return (
+    <Alert severity="info" variant="outlined" sx={{ mt: 2.5, borderRadius: 2 }}>
+      <Typography variant="body2">{res?.verdict || 'could not run'}</Typography>
+    </Alert>
+  );
+
+  const sp = res.splits || {};
+  const worst = sp.time?.spearman ?? sp.scaffold?.spearman;
+  return (
+    <Box sx={{ mt: 2.5 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.2 }}>
+        <Typography variant="overline" color="text.secondary">Chemistry examiner</Typography>
+        <Chip size="small" label={`${res.n_compounds} measured compounds · ${res.chembl_id}`}
+          sx={{ height: 19, fontSize: 10.5, fontFamily: 'JetBrains Mono' }} />
+      </Stack>
+      {SPLITS.filter(([k]) => sp[k]).map(([k, what, worth]) => {
+        const rho = sp[k].spearman;
+        const col = rho >= .5 ? '#0d9488' : rho >= .3 ? '#d08a1a' : '#d64545';
+        return (
+          <Box key={k} sx={{ mb: 1.1 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+              <Typography variant="caption" sx={{ fontWeight: k === 'time' ? 600 : 400 }}>
+                {what} <Box component="span" sx={{ color: 'text.secondary' }}>— {worth}</Box>
+              </Typography>
+              <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono', color: col, fontWeight: 600 }}>
+                ρ {rho == null ? '—' : rho.toFixed(2)}
+              </Typography>
+            </Stack>
+            <Box sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(15,24,33,.06)' }}>
+              <Box sx={{ height: 4, borderRadius: 2, width: `${Math.max(2, (rho || 0) * 100)}%`,
+                   bgcolor: col, transition: 'width .6s' }} />
+            </Box>
+          </Box>
+        );
+      })}
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.2 }}>
+        {worst != null && worst < .3
+          ? <><strong>Read the bottom bar, not the top one.</strong> A model for {symbol} ranks
+              compounds made later at ρ {worst.toFixed(2)} — close to chance. It can interpolate
+              among known chemotypes and should not be trusted to extrapolate beyond them.</>
+          : <>The gap between the bars is the finding: performance on compounds like the training
+              set is not performance on new chemistry.</>}
+      </Typography>
+    </Box>
+  );
+}
+
 function TargetRow({ t, i }) {
   const [open, setOpen] = useState(false);
   const lit = t.literature || {}, res = t.research || {}, st = t.structure || {};
   const bar = Math.max(4, t.blind * 100);
   return (<>
-    <TableRow hover sx={{ cursor: st.available ? 'pointer' : 'default',
-                '& td': { py: 1.4 } }} onClick={() => st.available && setOpen(o => !o)}>
+    <TableRow hover sx={{ cursor: 'pointer',
+                '& td': { py: 1.4 } }} onClick={() => setOpen(o => !o)}>
       <TableCell sx={{ color: 'text.secondary', fontFamily: 'JetBrains Mono', width: 40 }}>
         {String(i + 1).padStart(2, '0')}
       </TableCell>
@@ -258,9 +349,9 @@ function TargetRow({ t, i }) {
           <Typography sx={{ fontWeight: 600, fontSize: 15, letterSpacing: '.01em' }}>{t.symbol}</Typography>
           {t.novel && <Chip size="small" label="unexplored" sx={{ height: 20, fontSize: 10,
             color: 'secondary.main', borderColor: 'rgba(109,90,224,.35)', bgcolor:'rgba(109,90,224,.06)' }} variant="outlined" />}
-          {st.available && <Box component="span" className="material-icons-round"
+          <Box component="span" className="material-icons-round"
             sx={{ fontSize: 16, color: open ? 'primary.main' : 'text.secondary',
-                  transition: '.2s', transform: open ? 'rotate(180deg)' : 'none' }}>expand_more</Box>}
+                  transition: '.2s', transform: open ? 'rotate(180deg)' : 'none' }}>expand_more</Box>
         </Stack>
       </TableCell>
       <TableCell sx={{ width: 180 }}>
@@ -307,7 +398,14 @@ function TargetRow({ t, i }) {
           <Box sx={{ p: 3, bgcolor: 'rgba(13,148,136,.035)' }}>
             <Grid container spacing={3}>
               <Grid item xs={12} md={7}>
-                <Structure url={st.pdb_url} symbol={t.symbol} />
+                {st.pdb_url
+                  ? <Structure url={st.pdb_url} symbol={t.symbol} />
+                  : <Box className="viewer" sx={{ display:'flex', alignItems:'center',
+                         justifyContent:'center', height: 160 }}>
+                      <Typography variant="caption" color="text.secondary">
+                        No predicted structure — {st.reason || 'not available'}
+                      </Typography>
+                    </Box>}
               </Grid>
               <Grid item xs={12} md={5}>
                 <Typography variant="overline" color="text.secondary">Evidence behind {t.symbol}</Typography>
@@ -339,6 +437,7 @@ function TargetRow({ t, i }) {
                   {st.pdb_url && <Link href={st.pdb_url} target="_blank" rel="noopener"
                     variant="caption" underline="hover">download PDB</Link>}
                 </Stack>
+                <Examiner symbol={t.symbol} uniprot={t.uniprot} />
               </Grid>
             </Grid>
           </Box>
@@ -462,7 +561,7 @@ function App() {
                 <Typography sx={{ fontWeight: 500 }}>Candidate targets</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>
                   Ranked on evidence that is <strong>not</strong> downstream of an existing drug.
-                  Rows with a predicted structure expand — click one.
+                  Click any row for its structure, its evidence, and the chemistry examiner.
                 </Typography>
               </Box>
               <Table size="small">

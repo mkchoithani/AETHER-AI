@@ -63,8 +63,12 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0,
             log(f"      {t.tractability.line()}")
     else:
         log("[5/6] chemistry examiner skipped (examine=0)")
-        out.gaps.append("The chemistry examiner was not run for this query. It is the "
-                        "only stage grounded in measurement; pass examine=N to run it.")
+        out.gaps.append(
+            "The chemistry examiner has not run for these targets yet. It is the only "
+            "stage grounded in measurement rather than in somebody's published claim, "
+            "and it is slow -- about a minute per target, because it downloads every "
+            "measured potency value and fits three models. Open a target and press "
+            "\"Run the chemistry examiner\", or call this function with examine=N.")
 
     log("[6/6] evidence & validation")
     out.evidence = validation.validate(out.targets, out.concept)

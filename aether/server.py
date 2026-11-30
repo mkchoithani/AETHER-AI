@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import explain, orchestrator, sources
+from . import discovery, explain, orchestrator, sources
 
 UI = Path(__file__).resolve().parent.parent / "ui"
 _lock = threading.Semaphore(4)          # the public APIs are shared; be a good citizen
@@ -35,6 +35,7 @@ def _target_json(t) -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 600          # the examiner fits models; the default would cut it off
 
     def log_message(self, fmt, *args):      # quieter default log
         print(f"  {self.address_string()} {fmt % args}")
@@ -78,6 +79,30 @@ class Handler(BaseHTTPRequestHandler):
                 "report_markdown": explain.report(run),
             }
             return self._send(200, json.dumps(payload).encode(), "application/json")
+        if url.path == "/api/examine":
+            # The chemistry examiner, one target at a time and on demand.
+            #
+            # It is not part of /api/ask because it is slow in a way the other
+            # stages are not: it downloads the target's full measured activity
+            # data and fits three models. Running it for ten targets inside a
+            # page load would time out the browser and hammer ChEMBL. A button
+            # per target makes the cost visible to whoever is choosing to pay it.
+            qs = parse_qs(url.query)
+            symbol = (qs.get("symbol") or [""])[0].strip()
+            uniprot = (qs.get("uniprot") or [""])[0].strip() or None
+            if not symbol:
+                return self._send(400, b'{"error":"no symbol"}', "application/json")
+            ok, why = discovery.available()
+            if not ok:
+                return self._send(200, json.dumps(
+                    {"ok": False, "ran": False, "verdict": why}).encode(), "application/json")
+            with _lock:
+                t = discovery.examine(symbol, uniprot)
+            return self._send(200, json.dumps({
+                "ok": True, "ran": t.ran, "symbol": t.symbol, "verdict": t.verdict,
+                "chembl_id": t.chembl_id, "n_compounds": t.n_compounds,
+                "splits": (t.detail or {}).get("splits", {}),
+            }).encode(), "application/json")
         self._send(404, b"not found", "text/plain")
 
 

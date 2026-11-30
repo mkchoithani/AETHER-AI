@@ -21,10 +21,11 @@ outcomes rather than published assertions.
 """
 from __future__ import annotations
 
-import json
+import os
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 from . import sources
 
@@ -72,6 +73,35 @@ def chembl_target_for(symbol: str, uniprot: str | None, refresh: bool = False) -
     return None
 
 
+def _find_haravara() -> str | None:
+    """Locate a Hara Vara checkout without requiring the user to set PYTHONPATH.
+
+    Looks where a researcher would plausibly have put it: an explicit env var
+    first, then a sibling or parent of this repository. AetherAI does not vendor
+    it -- it is a separate project with its own tests and published results --
+    but requiring an environment variable to use a checkout sitting next door is
+    friction with no safety benefit.
+    """
+    import sys
+    here = Path(__file__).resolve().parent.parent
+    candidates = []
+    env = os.environ.get("AETHER_HARAVARA_DIR")
+    if env:
+        candidates.append(Path(env))
+    candidates += [here.parent, here.parent / "DrugDiscoveryPlatform",
+                   here / "..", Path.cwd(), Path.cwd().parent]
+    for c in candidates:
+        try:
+            if (c / "dmta" / "evaluate.py").is_file():
+                root = str(c.resolve())
+                if root not in sys.path:
+                    sys.path.insert(0, root)
+                return root
+        except OSError:
+            continue
+    return None
+
+
 def available() -> tuple[bool, str]:
     """Is Hara Vara importable? Reported, never silently skipped.
 
@@ -82,6 +112,7 @@ def available() -> tuple[bool, str]:
     rather than in somebody's published assertion. The report says so in those
     words rather than omitting the section.
     """
+    _find_haravara()
     try:
         import dmta.evaluate  # noqa: F401
         import dmta.chembl    # noqa: F401

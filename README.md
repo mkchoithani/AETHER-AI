@@ -131,7 +131,23 @@ apparent consensus on a disease is just a record of what has already been tried.
 | **Literature agent** | papers on the pair, and how recent | measures attention, not truth. Never folded into a score |
 | **Research agent** | registered human trials | free-text match on the target name: a floor on activity, not a census |
 | **Structure** | predicted model, with a link | **reported, never scored** — see below |
-| **Chemistry examiner** | can a model predict potency for unseen compounds? | the only stage touching measured experimental outcomes |
+| **Chemistry examiner** | can a model predict potency for compounds it has never seen? | the only stage touching measured experimental outcomes. ~1 min per target, so it runs on demand |
+
+### The chemistry examiner
+
+Open any target in the interface and press **Run the chemistry examiner**. It downloads
+every measured potency value for that target and fits the same model three ways:
+
+| Split | What it tests | TYK2 |
+|---|---|---|
+| random | compounds resembling the training set | ρ 0.75 |
+| scaffold | chemotypes never seen before | ρ 0.63 |
+| **time** | **compounds made later — what production faces** | **ρ 0.18** |
+
+The gap between the first row and the last is the point. A model for TYK2 looks strong
+until you ask it to rank compounds made after the ones it learned from, where it drops to
+near chance. Every other figure in the platform is somebody's published claim; this one is
+a measurement, and it is usually the least flattering number on the page.
 
 ### Why structures are reported and not scored
 
@@ -190,7 +206,7 @@ Kept here deliberately. A platform that reports no mistakes is not being checked
 
 | Component | Status | How to enable |
 |---|---|---|
-| **Chemistry examiner** | optional | install the `dmta` package alongside; reported as unavailable if missing |
+| **Chemistry examiner** | optional | clone [Hara Vara](https://github.com/mkchoithani/DrugDiscoveryPlatform) beside this repo and it is found automatically, or set `AETHER_HARAVARA_DIR`. Reported as unavailable if missing, never skipped silently |
 | **CRISPR-GPT** | not bundled | code is public at [cong-lab/crispr-gpt-pub](https://github.com/cong-lab/crispr-gpt-pub), but **carries no licence**, so it is not ours to redistribute. Clone it yourself, set `AETHER_CRISPR_GPT_DIR` and `OPENAI_API_KEY` |
 | **AlphaFold 3** | not available | weights are granted per non-commercial applicant and cannot be downloaded. Set `AF3_WEIGHTS_DIR` once granted. AlphaFold DB (AlphaFold 2) is wired in already |
 
