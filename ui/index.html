@@ -461,6 +461,63 @@ function PapersBlock({ rec }) {
   );
 }
 
+function ChemistryBlock({ rec }) {
+  const v = rec?.value;
+  const sp = v?.chemical_space;
+  return (
+    <AgentRecord rec={rec} title="Chemistry already made">
+      {v && <>
+        <Typography variant="body2" sx={{ fontSize: 13 }}>{rec.summary}</Typography>
+        {Object.keys(v.precedented || {}).length > 0 && (
+          <Stack direction="row" spacing={.7} sx={{ mt: 1, flexWrap: 'wrap' }} useFlexGap>
+            {Object.entries(v.precedented).map(([mod, labels]) => (
+              <Tooltip key={mod} arrow title={labels.join(' · ')}>
+                <Chip size="small" label={`${mod} precedented`}
+                  sx={{ height: 19, fontSize: 10, color: 'primary.main',
+                        bgcolor: 'rgba(13,148,136,.10)',
+                        border: '1px solid rgba(13,148,136,.3)' }} />
+              </Tooltip>
+            ))}
+          </Stack>
+        )}
+        {sp && (
+          <Box sx={{ mt: 1.2, p: 1.2, borderRadius: 2, bgcolor: 'rgba(15,24,33,.03)' }}>
+            <Typography variant="caption" color="text.secondary">
+              What works here, across {sp.n} characterised compounds (salts stripped):
+            </Typography>
+            <Stack direction="row" spacing={2.5} sx={{ mt: .5, flexWrap: 'wrap' }} useFlexGap>
+              {[['MW', sp.mw, 0], ['cLogP', sp.clogp, 1], ['TPSA', sp.tpsa, 0],
+                ['Fsp3', sp.fraction_csp3, 2]].filter(([, r]) => r).map(([k, r, dp]) => (
+                <Typography key={k} variant="caption" sx={{ fontFamily: 'JetBrains Mono' }}>
+                  {k} {r.min.toFixed(dp)}–{r.max.toFixed(dp)}
+                </Typography>
+              ))}
+            </Stack>
+          </Box>
+        )}
+        <Stack spacing={.5} sx={{ mt: 1.2 }}>
+          {(v.drugs || []).slice(0, 5).map(d => (
+            <Stack key={d.name} direction="row" spacing={1} alignItems="baseline">
+              <Chip size="small" label={(d.stage || '').replace(/_/g, ' ').toLowerCase()}
+                sx={{ height: 17, fontSize: 9.5, minWidth: 62,
+                      bgcolor: d.phase_rank >= 4 ? 'rgba(13,148,136,.12)' : 'rgba(15,24,33,.05)',
+                      color: d.phase_rank >= 4 ? 'primary.main' : 'text.secondary' }} />
+              <Typography variant="caption" sx={{ fontWeight: 500 }}>{d.name}</Typography>
+              {d.properties && (
+                <Typography variant="caption" color="text.secondary"
+                  sx={{ fontFamily: 'JetBrains Mono', fontSize: 10.5 }}>
+                  MW {d.properties.mw} · cLogP {d.properties.clogp}
+                  {d.lipinski_breaches?.length > 0 && ` · ${d.lipinski_breaches.length} Lipinski breach`}
+                </Typography>
+              )}
+            </Stack>
+          ))}
+        </Stack>
+      </>}
+    </AgentRecord>
+  );
+}
+
 function CrisprBlock({ rec }) {
   const v = rec?.value;
   return (
@@ -683,6 +740,7 @@ function TargetRow({ t, i }) {
                 <Examiner symbol={t.symbol} uniprot={t.uniprot} />
                 <GeneBlock rec={t.gene} />
                 <PapersBlock rec={t.papers} />
+                <ChemistryBlock rec={t.chemistry} />
                 <CrisprBlock rec={t.crispr} />
               </Grid>
             </Grid>

@@ -95,6 +95,18 @@ def describe(smiles: str | None = None, *, name: str | None = None,
     if mol is None:
         return ev.fail(f"RDKit could not parse the SMILES {smiles!r}")
 
+    # If the record is a salt, characterise the PARENT and say so. Reporting a
+    # counter-ion's mass as the drug's is wrong in a way that looks plausible.
+    parent = strip_salt(mol)
+    if parent.GetNumHeavyAtoms() < mol.GetNumHeavyAtoms():
+        value["salt_form"] = salt_form(name or "") or "counter-ion in the record"
+        value["salt_stripped"] = True
+        ev.limitations.append(
+            f"The record for {name or smiles!r} is a salt. Properties below "
+            f"describe the parent molecule; the salt's formula weight is higher "
+            f"and is not what a medicinal chemist means by the compound's MW.")
+        mol = parent
+
     computed = {
         "canonical_smiles": Chem.MolToSmiles(mol),
         "formula": rdMD.CalcMolFormula(mol),
@@ -146,6 +158,43 @@ def describe(smiles: str | None = None, *, name: str | None = None,
         "are counted and reported, never used to reject a compound.")
     ev.seconds = round(time.time() - t0, 2)
     return ev
+
+
+# Counter-ions and hydrates appended to a drug name. PubChem returns the SALT
+# for these, so the molecular weight is the salt's: "tofacitinib citrate" is
+# 504 Da while tofacitinib itself is 312. Averaging the two across a target's
+# compounds produces a chemical-space summary that describes neither.
+SALT_FORMERS = ("citrate", "hydrochloride", "hcl", "maleate", "mesylate",
+                "tartrate", "succinate", "fumarate", "sulfate", "sulphate",
+                "sodium", "potassium", "calcium", "besylate", "tosylate",
+                "acetate", "phosphate", "bromide", "chloride", "hemihydrate",
+                "monohydrate", "dihydrate", "hydrate")
+
+
+def salt_form(name: str) -> str | None:
+    """The counter-ion or hydrate in a drug name, if the name carries one."""
+    low = f" {name.lower().strip()} "
+    for s in SALT_FORMERS:
+        if f" {s} " in low:
+            return s
+    return None
+
+
+def strip_salt(mol):
+    """Largest covalent fragment — the parent drug, not its counter-ion."""
+    kit = _rdkit()
+    if kit is None or mol is None:
+        return mol
+    Chem = kit[0]
+    # sanitizeFrags=True matters: an unsanitised fragment has no ring info, and
+    # every descriptor that touches rings then raises rather than returning.
+    try:
+        frags = Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=True)
+    except Exception:                               # noqa: BLE001
+        return mol
+    if len(frags) <= 1:
+        return mol
+    return max(frags, key=lambda m: m.GetNumHeavyAtoms())
 
 
 def similarity(a: str, b: str) -> float | None:

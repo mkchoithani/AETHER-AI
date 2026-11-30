@@ -27,6 +27,7 @@ class Intent(str, Enum):
     LITERATURE_REVIEW = "literature_review"  # "what is published on X and Y?"
     STRUCTURE = "structure"                 # "what does X look like?"
     CRISPR = "crispr"                       # "how would CRISPR validate X?"
+    CHEMISTRY = "chemistry"                 # "what compounds hit X?"
     # The default, and NOT a failure to understand. A researcher typing a bare
     # disease name wants the broad survey; calling that "unknown" told them the
     # platform had not understood a question it had answered perfectly well.
@@ -39,6 +40,9 @@ PATTERNS: list[tuple[Intent, re.Pattern]] = [
     (Intent.CRISPR, re.compile(
         r"\b(crispr|cas9|cas12|guide rna|sgrna|knock[- ]?out|knock[- ]?down|"
         r"base edit|prime edit|gene[- ]edit)\w*", re.I)),
+    (Intent.CHEMISTRY, re.compile(
+        r"\b(compound|molecule|chemistry|chemical|inhibitor|ligand|drugged|"
+        r"druggable|tractab|smiles|scaffold|medicinal chem)\w*", re.I)),
     (Intent.STRUCTURE, re.compile(
         r"\b(structure|fold|conformation|binding site|pocket|domain|alphafold|"
         r"3d model)\b", re.I)),
@@ -73,7 +77,8 @@ class AgentSpec:
 
 
 ALL = (Intent.TARGET_DISCOVERY, Intent.GENE_QUESTION, Intent.CLINICAL_LANDSCAPE,
-       Intent.LITERATURE_REVIEW, Intent.STRUCTURE, Intent.CRISPR, Intent.OVERVIEW)
+       Intent.LITERATURE_REVIEW, Intent.STRUCTURE, Intent.CRISPR,
+       Intent.CHEMISTRY, Intent.OVERVIEW)
 
 REGISTRY: dict[str, AgentSpec] = {
     s.name: s for s in [
@@ -92,6 +97,9 @@ REGISTRY: dict[str, AgentSpec] = {
                   wanted_by=(Intent.TARGET_DISCOVERY, Intent.STRUCTURE, Intent.OVERVIEW)),
         AgentSpec("crispr", needs=("disease",), per_target=True, seconds_each=3.0,
                   wanted_by=(Intent.CRISPR,)),
+        AgentSpec("chemistry", needs=("disease",), per_target=True, seconds_each=4.0,
+                  wanted_by=(Intent.CHEMISTRY, Intent.TARGET_DISCOVERY,
+                             Intent.OVERVIEW)),
         AgentSpec("examiner", needs=("disease",), per_target=True, seconds_each=50.0,
                   wanted_by=(), optional=True),   # never automatic: a minute per target
         AgentSpec("validation", needs=("disease",), seconds_each=0.1, network=False,

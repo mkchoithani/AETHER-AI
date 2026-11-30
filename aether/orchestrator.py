@@ -19,8 +19,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from . import (agents, crispr, discovery, evidence, gated, gene, literature,
-               planner, sources, structure, translator, validation)
+from . import (agents, chemistry, crispr, discovery, evidence, gated, gene,
+               literature, planner, sources, structure, translator, validation)
 from .evidence import Grade, Status, new
 
 
@@ -91,6 +91,9 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0, deep: int = 3,
             jobs[(tg.symbol, "crispr")] = _bind(
                 crispr.perturbation_evidence, tg.symbol, out.concept.name,
                 refresh=refresh)
+        if "chemistry" in sel:
+            jobs[(tg.symbol, "chemistry")] = _bind(
+                chemistry.landscape, tg.symbol, tg.ensembl_id, refresh=refresh)
 
     if jobs:
         t = time.time()
@@ -112,6 +115,8 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0, deep: int = 3,
                 tg.gene = res.to_dict(); out.records.append(res)
             elif kind == "crispr":
                 tg.crispr = res.to_dict(); out.records.append(res)
+            elif kind == "chemistry":
+                tg.chemistry = res.to_dict(); out.records.append(res)
             elif kind == "research":
                 tg.research = res
             elif kind == "structure":

@@ -36,6 +36,7 @@ def _target_json(t) -> dict:
         "gene": t.gene or None,
         "papers": t.papers or None,
         "crispr": t.crispr or None,
+        "chemistry": t.chemistry or None,
     }
 
 

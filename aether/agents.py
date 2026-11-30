@@ -42,6 +42,7 @@ class Target:
     gene: dict = field(default_factory=dict)      # gene-intelligence evidence record
     papers: dict = field(default_factory=dict)    # literature evidence record
     crispr: dict = field(default_factory=dict)    # perturbation evidence record
+    chemistry: dict = field(default_factory=dict) # chemistry-landscape record
 
     @property
     def drug_channel(self) -> float:
