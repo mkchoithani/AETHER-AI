@@ -1,134 +1,318 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AetherAI — disease to target</title>
+<title>AetherAI — from a question to a target</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons+Round">
 <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/@mui/material@5.15.20/umd/material-ui.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
-<style>body{margin:0;background:#f4f6f8}</style>
-</head><body><div id="root"></div>
+<script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+<style>
+  :root { --bg:#05070a; --ink:#e8eef5; --dim:#7d8da0; --teal:#2ee6c5; --violet:#8b7bff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+              font-family:Inter,system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  #bg { position:fixed; inset:0; z-index:0; }
+  #root { position:relative; z-index:1; }
+  ::selection { background:rgba(46,230,197,.25); }
+  ::-webkit-scrollbar { width:10px; height:10px; }
+  ::-webkit-scrollbar-thumb { background:#1a2430; border-radius:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  .glass { background:rgba(14,20,28,.62); backdrop-filter:blur(18px) saturate(140%);
+           border:1px solid rgba(255,255,255,.07); }
+  .rise { animation:rise .7s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise { from{opacity:0;transform:translateY(22px)} to{opacity:1;transform:none} }
+  .shimmer { background:linear-gradient(100deg,#0e141c 20%,#18222e 40%,#0e141c 60%);
+             background-size:300% 100%; animation:sh 1.4s linear infinite; }
+  @keyframes sh { to { background-position:-150% 0 } }
+  .viewer { position:relative; width:100%; height:380px; border-radius:12px; overflow:hidden;
+            background:radial-gradient(circle at 50% 40%, #0d1620 0%, #05070a 70%); }
+  .viewer canvas { outline:none !important; }
+</style>
+</head><body>
+<canvas id="bg"></canvas><div id="root"></div>
+
+<script>
+/* Molecular field: points drifting, bonds drawn when close. Pure canvas, cheap,
+   and it reacts to the pointer so the page feels alive without being busy. */
+(function () {
+  const c = document.getElementById('bg'), x = c.getContext('2d');
+  let w, h, pts = [], mouse = { x: -999, y: -999 };
+  function size() {
+    w = c.width = innerWidth * devicePixelRatio; h = c.height = innerHeight * devicePixelRatio;
+    c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
+    const n = Math.min(90, Math.round(innerWidth / 16));
+    pts = Array.from({ length: n }, () => ({
+      x: Math.random() * w, y: Math.random() * h,
+      vx: (Math.random() - .5) * .22 * devicePixelRatio,
+      vy: (Math.random() - .5) * .22 * devicePixelRatio,
+      r: (Math.random() * 1.6 + .7) * devicePixelRatio
+    }));
+  }
+  addEventListener('resize', size);
+  addEventListener('pointermove', e => { mouse.x = e.clientX * devicePixelRatio; mouse.y = e.clientY * devicePixelRatio; });
+  size();
+  const LINK = 150 * devicePixelRatio;
+  (function frame() {
+    x.clearRect(0, 0, w, h);
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > w) p.vx *= -1;
+      if (p.y < 0 || p.y > h) p.vy *= -1;
+    }
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i], b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < LINK) {
+          const t = 1 - d / LINK;
+          x.strokeStyle = `rgba(46,230,197,${t * .13})`;
+          x.lineWidth = devicePixelRatio * .6;
+          x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke();
+        }
+      }
+      const p = pts[i], dm = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+      const glow = dm < 220 * devicePixelRatio ? 1 - dm / (220 * devicePixelRatio) : 0;
+      x.fillStyle = `rgba(${139 + glow * 100},${123 + glow * 100},255,${.22 + glow * .5})`;
+      x.beginPath(); x.arc(p.x, p.y, p.r + glow * 2, 0, 7); x.fill();
+    }
+    requestAnimationFrame(frame);
+  })();
+})();
+</script>
 
 <script type="text/babel">
 const {
-  AppBar, Toolbar, Typography, Container, Paper, TextField, Button, Box, Chip, Alert,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, LinearProgress,
-  Tooltip, Stack, Accordion, AccordionSummary, AccordionDetails, Divider, Link,
-  ToggleButton, ToggleButtonGroup, Card, CardContent, Grid, createTheme, ThemeProvider,
-  CssBaseline, IconButton, Icon
+  AppBar, Toolbar, Typography, Container, Box, Chip, Alert, Stack, Button, Grid,
+  TextField, InputAdornment, LinearProgress, Table, TableBody, TableCell, TableRow,
+  TableHead, Collapse, IconButton, Tooltip, Link, Divider, Fade, Grow,
+  createTheme, ThemeProvider, CssBaseline, Skeleton
 } = MaterialUI;
-const { useState } = React;
+const { useState, useEffect, useRef } = React;
 
 const theme = createTheme({
   palette: {
-    primary:   { main: '#1b5e5a' },
-    secondary: { main: '#6a4c93' },
-    background:{ default: '#f4f6f8' },
+    mode: 'dark',
+    primary:   { main: '#2ee6c5' },
+    secondary: { main: '#8b7bff' },
+    background:{ default: 'transparent', paper: 'rgba(14,20,28,.72)' },
+    text:      { primary: '#e8eef5', secondary: '#7d8da0' },
+    divider:   'rgba(255,255,255,.08)',
   },
-  typography: { fontFamily: 'Roboto, sans-serif', h5: { fontWeight: 500 } },
-  shape: { borderRadius: 8 },
+  typography: {
+    fontFamily: 'Inter, system-ui, sans-serif',
+    h1: { fontWeight: 200, letterSpacing: '-.03em' },
+    h4: { fontWeight: 300, letterSpacing: '-.02em' },
+    overline: { letterSpacing: '.18em', fontWeight: 500, fontSize: 10 },
+  },
+  shape: { borderRadius: 12 },
+  components: {
+    MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
+    MuiTableCell: { styleOverrides: { root: { borderColor: 'rgba(255,255,255,.06)' } } },
+  },
 });
 
 const EXAMPLES = [
   'idiopathic pulmonary fibrosis',
   'what should we target in ulcerative colitis?',
-  'find a new treatment for amyotrophic lateral sclerosis',
+  'amyotrophic lateral sclerosis',
   'psoriasis',
 ];
 
-// A number the user should be able to interrogate, not just read.
-function ScoreCell({ value, title }) {
+/* ── a number that counts up, because a static 0% reads as "not loaded" ── */
+function Counter({ to, suffix = '', dp = 0 }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    let raf, t0 = performance.now(), dur = 900;
+    const tick = t => {
+      const k = Math.min(1, (t - t0) / dur);
+      setV(to * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{v.toFixed(dp)}{suffix}</>;
+}
+
+/* ── the real AlphaFold model, rendered client-side from the URL we return ── */
+function Structure({ url, symbol }) {
+  const box = useRef(null);
+  const [state, setState] = useState('loading');
+  useEffect(() => {
+    if (!box.current || !url) return;
+    let viewer, dead = false;
+    (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const pdb = await res.text();
+        if (dead) return;
+        viewer = $3Dmol.createViewer(box.current, { backgroundColor: 0x05070a, antialias: true });
+        viewer.addModel(pdb, 'pdb');
+        // colour by pLDDT, which AlphaFold stores in the B-factor column:
+        // this is the model's own confidence, not decoration.
+        // Colour by pLDDT, which AlphaFold stores in the B-factor column. The
+        // named-gradient form is used deliberately: an earlier version called
+        // $3Dmol.Gradient.normalize, which does not exist (it is normalizeValue),
+        // and the resulting throw inside setStyle left a correctly sized canvas
+        // rendering nothing at all -- a blank panel, with no console error.
+        viewer.setStyle({}, { cartoon: {
+          colorscheme: { prop: 'b', gradient: 'roygb', min: 90, max: 50 },
+          thickness: .35, arrows: true } });
+        viewer.zoomTo(); viewer.zoom(1.25); viewer.render(); viewer.spin('y', .4);
+        setState('ok');
+      } catch (e) { if (!dead) setState('fail:' + e.message); }
+    })();
+    return () => { dead = true; try { viewer && viewer.spin(false); } catch (e) {} };
+  }, [url]);
+
   return (
-    <Tooltip title={title} arrow>
-      <Box component="span" sx={{ fontFamily: 'Roboto Mono', fontSize: 13 }}>
-        {value.toFixed(3)}
-      </Box>
-    </Tooltip>
+    <Box>
+      <div ref={box} className="viewer" />
+      {state === 'loading' && (
+        <Box sx={{ mt: '-46px', position: 'relative', textAlign: 'center', pb: 3 }}>
+          <Typography variant="caption" color="text.secondary">loading {symbol} structure…</Typography>
+        </Box>
+      )}
+      <Stack direction="row" spacing={2} sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Typography variant="caption" color="text.secondary">
+          Coloured by the model's own confidence (pLDDT):
+        </Typography>
+        {[['very low', '#ef5a5a'], ['uncertain', '#f5d547'], ['confident', '#2ee6c5']].map(([l, c]) => (
+          <Stack key={l} direction="row" spacing={.7} alignItems="center">
+            <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: c }} />
+            <Typography variant="caption" color="text.secondary">{l}</Typography>
+          </Stack>
+        ))}
+      </Stack>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: .5 }}>
+        Predicted model, shown for orientation. <strong>Not scored</strong> — structure-based
+        scoring failed its validation test on experimentally measured structures.
+      </Typography>
+    </Box>
+  );
+}
+
+function Metric({ label, value, suffix, dp, caption, accent }) {
+  return (
+    <Box className="glass rise" sx={{ p: 2.5, borderRadius: 3, height: '100%',
+         borderTop: `2px solid ${accent}` }}>
+      <Typography variant="overline" color="text.secondary">{label}</Typography>
+      <Typography sx={{ fontSize: 42, fontWeight: 200, lineHeight: 1.1, my: .5,
+                        fontFamily: 'JetBrains Mono', color: accent }}>
+        <Counter to={value} suffix={suffix} dp={dp} />
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{caption}</Typography>
+    </Box>
   );
 }
 
 function TargetRow({ t, i }) {
-  const lit = t.literature || {}, res = t.research || {};
-  return (
-    <TableRow hover sx={{ '&:last-child td': { border: 0 } }}>
-      <TableCell sx={{ color: 'text.disabled' }}>{i + 1}</TableCell>
+  const [open, setOpen] = useState(false);
+  const lit = t.literature || {}, res = t.research || {}, st = t.structure || {};
+  const bar = Math.max(4, t.blind * 100);
+  return (<>
+    <TableRow hover sx={{ cursor: st.available ? 'pointer' : 'default',
+                '& td': { py: 1.4 } }} onClick={() => st.available && setOpen(o => !o)}>
+      <TableCell sx={{ color: 'text.secondary', fontFamily: 'JetBrains Mono', width: 40 }}>
+        {String(i + 1).padStart(2, '0')}
+      </TableCell>
       <TableCell>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Typography sx={{ fontWeight: 600 }}>{t.symbol}</Typography>
-          {t.novel && (
-            <Tooltip arrow title="No drug-derived evidence: nobody has taken this target to the clinic for this disease.">
-              <Chip size="small" label="unexplored" color="secondary" variant="outlined" />
-            </Tooltip>
-          )}
+        <Stack direction="row" spacing={1.2} alignItems="center">
+          <Typography sx={{ fontWeight: 600, fontSize: 15, letterSpacing: '.01em' }}>{t.symbol}</Typography>
+          {t.novel && <Chip size="small" label="unexplored" sx={{ height: 20, fontSize: 10,
+            color: 'secondary.main', borderColor: 'rgba(139,123,255,.4)' }} variant="outlined" />}
+          {st.available && <Box component="span" className="material-icons-round"
+            sx={{ fontSize: 16, color: open ? 'primary.main' : 'text.secondary',
+                  transition: '.2s', transform: open ? 'rotate(180deg)' : 'none' }}>expand_more</Box>}
         </Stack>
       </TableCell>
-      <TableCell align="right">
-        <ScoreCell value={t.blind} title="Our score, with evidence that exists only because a drug exists removed." />
+      <TableCell sx={{ width: 180 }}>
+        <Tooltip arrow title="Our score. Evidence that exists only because a drug exists is removed.">
+          <Box>
+            <Box sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(255,255,255,.06)', mb: .6 }}>
+              <Box sx={{ height: 4, borderRadius: 2, width: `${bar}%`,
+                background: 'linear-gradient(90deg,#2ee6c5,#8b7bff)' }} />
+            </Box>
+            <Typography sx={{ fontFamily: 'JetBrains Mono', fontSize: 12, color: 'text.secondary' }}>
+              {t.blind.toFixed(3)}
+            </Typography>
+          </Box>
+        </Tooltip>
       </TableCell>
-      <TableCell align="right" sx={{ color: 'text.secondary' }}>
-        <ScoreCell value={t.published} title="The evidence provider's published score, which includes drug-derived evidence." />
+      <TableCell align="right" sx={{ fontFamily: 'JetBrains Mono', fontSize: 12, color: 'text.secondary' }}>
+        {t.published.toFixed(3)}
       </TableCell>
       <TableCell align="right">
         {t.drug_evidence > 0
-          ? <Tooltip arrow title="Strength of evidence that comes from drugs already in trials."><Chip size="small" label={t.drug_evidence.toFixed(2)} /></Tooltip>
-          : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
+          ? <Tooltip arrow title="Evidence coming from drugs already in trials. Excluded from the blind score.">
+              <Chip size="small" label={t.drug_evidence.toFixed(2)} sx={{ height: 20, fontSize: 11,
+                fontFamily: 'JetBrains Mono', bgcolor: 'rgba(245,213,71,.12)', color: '#f5d547' }} />
+            </Tooltip>
+          : <Box component="span" sx={{ color: 'rgba(255,255,255,.18)' }}>—</Box>}
       </TableCell>
-      <TableCell align="right">{lit.papers ?? <Tooltip arrow title={lit.error || 'lookup failed'}><span>⚠</span></Tooltip>}</TableCell>
-      <TableCell align="right" sx={{ color: 'text.secondary' }}>{lit.papers_since_2023 ?? '—'}</TableCell>
+      <TableCell align="right" sx={{ fontFamily: 'JetBrains Mono', fontSize: 12 }}>
+        {lit.papers ?? <Tooltip arrow title={lit.error || 'lookup failed'}><span style={{color:'#f5d547'}}>⚠</span></Tooltip>}
+      </TableCell>
       <TableCell align="right">
         {res.trials > 0
-          ? <Tooltip arrow title={`${(res.phases || []).join(', ') || 'phase not stated'} · ${(res.statuses || []).join(', ')}`}>
-              <Chip size="small" color={res.recruiting ? 'primary' : 'default'} label={res.trials} />
+          ? <Tooltip arrow title={`${(res.phases||[]).join(', ')||'phase not stated'} · ${(res.statuses||[]).join(', ')}`}>
+              <Chip size="small" label={res.trials} sx={{ height: 20, fontSize: 11,
+                fontFamily: 'JetBrains Mono',
+                bgcolor: res.recruiting ? 'rgba(46,230,197,.14)' : 'rgba(255,255,255,.06)',
+                color: res.recruiting ? 'primary.main' : 'text.secondary' }} />
             </Tooltip>
-          : <Box component="span" sx={{ color: 'text.disabled' }}>{res.trials ?? '⚠'}</Box>}
-      </TableCell>
-      <TableCell align="center">
-        {t.structure?.available
-          ? <Tooltip arrow title="Predicted structure available. Reported, not scored — structure-based scoring failed its validation test.">
-              <Link href={t.structure.pdb_url} target="_blank" rel="noopener" underline="hover">model</Link>
-            </Tooltip>
-          : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
+          : <Box component="span" sx={{ color: 'rgba(255,255,255,.18)' }}>{res.trials ?? '⚠'}</Box>}
       </TableCell>
     </TableRow>
-  );
-}
-
-function Trust({ ev, n }) {
-  const pct = Math.round((ev.circularity || 0) * 100);
-  return (
-    <Grid container spacing={2} sx={{ mb: 2 }}>
-      <Grid item xs={12} md={4}>
-        <Card variant="outlined"><CardContent>
-          <Typography variant="overline" color="text.secondary">Circularity</Typography>
-          <Typography variant="h4">{pct}%</Typography>
-          <Typography variant="body2" color="text.secondary">
-            of the published top 10 drops out once evidence derived from existing drugs is removed.
-          </Typography>
-        </CardContent></Card>
-      </Grid>
-      <Grid item xs={12} md={4}>
-        <Card variant="outlined"><CardContent>
-          <Typography variant="overline" color="text.secondary">Unexplored</Typography>
-          <Typography variant="h4">{ev.n_novel}<Typography component="span" variant="h6" color="text.secondary"> / {n}</Typography></Typography>
-          <Typography variant="body2" color="text.secondary">
-            shortlisted targets carry no drug-derived evidence at all.
-          </Typography>
-        </CardContent></Card>
-      </Grid>
-      <Grid item xs={12} md={4}>
-        <Card variant="outlined"><CardContent>
-          <Typography variant="overline" color="text.secondary">Already in trials</Typography>
-          <Typography variant="h4">{ev.n_in_trials}<Typography component="span" variant="h6" color="text.secondary"> / {n}</Typography></Typography>
-          <Typography variant="body2" color="text.secondary">
-            appear in at least one registered human study.
-          </Typography>
-        </CardContent></Card>
-      </Grid>
-    </Grid>
-  );
+    <TableRow>
+      <TableCell colSpan={7} sx={{ p: 0, border: 0 }}>
+        <Collapse in={open} timeout={350} unmountOnExit>
+          <Box sx={{ p: 3, bgcolor: 'rgba(255,255,255,.015)' }}>
+            <Grid container spacing={3}>
+              <Grid item xs={12} md={7}>
+                <Structure url={st.pdb_url} symbol={t.symbol} />
+              </Grid>
+              <Grid item xs={12} md={5}>
+                <Typography variant="overline" color="text.secondary">Evidence behind {t.symbol}</Typography>
+                <Stack spacing={1} sx={{ mt: 1.5 }}>
+                  {Object.entries(t.channels).sort((a,b)=>b[1]-a[1]).map(([k, v]) => (
+                    <Box key={k}>
+                      <Stack direction="row" justifyContent="space-between">
+                        <Typography variant="caption" sx={{
+                          color: ['known_drug','clinical'].includes(k) ? '#f5d547' : 'text.secondary' }}>
+                          {k.replace(/_/g, ' ')}
+                          {['known_drug','clinical'].includes(k) && ' (excluded)'}
+                        </Typography>
+                        <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono' }}>{v.toFixed(3)}</Typography>
+                      </Stack>
+                      <Box sx={{ height: 3, borderRadius: 2, bgcolor: 'rgba(255,255,255,.05)' }}>
+                        <Box sx={{ height: 3, borderRadius: 2, width: `${v * 100}%`,
+                          bgcolor: ['known_drug','clinical'].includes(k) ? '#f5d547' : 'primary.main',
+                          opacity: ['known_drug','clinical'].includes(k) ? .55 : .8 }} />
+                      </Box>
+                    </Box>
+                  ))}
+                </Stack>
+                <Divider sx={{ my: 2 }} />
+                <Stack direction="row" spacing={2} flexWrap="wrap">
+                  {t.uniprot && <Link href={`https://www.uniprot.org/uniprotkb/${t.uniprot}`}
+                    target="_blank" rel="noopener" variant="caption" underline="hover">UniProt {t.uniprot}</Link>}
+                  <Link href={`https://platform.opentargets.org/target/${t.ensembl}`}
+                    target="_blank" rel="noopener" variant="caption" underline="hover">Open Targets</Link>
+                  {st.pdb_url && <Link href={st.pdb_url} target="_blank" rel="noopener"
+                    variant="caption" underline="hover">download PDB</Link>}
+                </Stack>
+              </Grid>
+            </Grid>
+          </Box>
+        </Collapse>
+      </TableCell>
+    </TableRow>
+  </>);
 }
 
 function App() {
@@ -136,132 +320,154 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
-  const [n, setN] = useState(8);
 
   async function ask(question) {
-    const text = (question ?? q).trim();
-    if (!text) return;
+    const text = (question ?? q).trim(); if (!text) return;
     setQ(text); setBusy(true); setErr(null); setData(null);
     try {
-      const r = await fetch(`/api/ask?q=${encodeURIComponent(text)}&n=${n}`);
+      const r = await fetch(`/api/ask?q=${encodeURIComponent(text)}&n=10`);
       const j = await r.json();
-      if (!j.ok) setErr(j.error); else setData(j);
+      j.ok ? setData(j) : setErr(j.error);
     } catch (e) { setErr(String(e)); }
     setBusy(false);
   }
 
   return (
     <ThemeProvider theme={theme}><CssBaseline />
-      <AppBar position="static" elevation={0} sx={{ bgcolor: 'primary.main' }}>
-        <Toolbar>
-          <Typography variant="h6" sx={{ fontWeight: 700, letterSpacing: '.02em' }}>AetherAI</Typography>
-          <Typography variant="body2" sx={{ ml: 2, opacity: .85 }}>
-            disease question → examined target shortlist
+      <Box sx={{ minHeight: '100vh' }}>
+        <Toolbar sx={{ px: { xs: 2, md: 6 }, py: 3 }}>
+          <Typography sx={{ fontWeight: 600, fontSize: 19, letterSpacing: '-.02em' }}>
+            Aether<Box component="span" sx={{ color: 'primary.main' }}>AI</Box>
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
-          <Chip size="small" label="non-commercial research" sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.5)' }} variant="outlined" />
+          <Chip size="small" variant="outlined" label="non-commercial research"
+                sx={{ fontSize: 11, borderColor: 'rgba(255,255,255,.14)', color: 'text.secondary' }} />
         </Toolbar>
-      </AppBar>
 
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Paper elevation={0} variant="outlined" sx={{ p: 3, mb: 3 }}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-            <TextField
-              fullWidth autoFocus label="Ask about a disease"
-              placeholder="find a new treatment for idiopathic pulmonary fibrosis"
-              value={q} onChange={e => setQ(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && ask()}
-              helperText="Plain English. The disease is resolved to an indexed concept before anything else runs."
-            />
-            <Box>
-              <Button variant="contained" size="large" onClick={() => ask()} disabled={busy}
-                      sx={{ height: 56, px: 4 }}>
-                {busy ? 'Working…' : 'Ask'}
-              </Button>
-            </Box>
-          </Stack>
-          <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ pt: .6 }}>Try:</Typography>
-            {EXAMPLES.map(x => (
-              <Chip key={x} label={x} size="small" variant="outlined" onClick={() => ask(x)} />
-            ))}
-          </Stack>
-        </Paper>
-
-        {busy && <LinearProgress sx={{ mb: 3 }} />}
-        {err && <Alert severity="error" sx={{ mb: 3 }}>{err}</Alert>}
-
-        {data && (<>
-          <Stack direction="row" spacing={2} alignItems="baseline" sx={{ mb: 1 }}>
-            <Typography variant="h5">{data.concept.name}</Typography>
-            <Chip size="small" label={data.concept.id} variant="outlined" />
-            <Typography variant="body2" color="text.secondary">{data.seconds}s</Typography>
-          </Stack>
-
-          {data.concept.warnings.map((w, i) => (
-            <Alert key={i} severity="warning" sx={{ mb: 1 }}>{w}</Alert>
-          ))}
-
-          <Box sx={{ mt: 3 }}><Trust ev={data.evidence} n={data.targets.length} /></Box>
-
-          <Paper variant="outlined" sx={{ mb: 3 }}>
-            <Box sx={{ p: 2, pb: 1 }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Candidate targets</Typography>
-              <Typography variant="body2" color="text.secondary">
-                Ranked on evidence that is <strong>not</strong> downstream of an existing drug.
-                Hover any figure for what it means.
+        <Container maxWidth="lg" sx={{ pb: 10 }}>
+          {!data && !busy && (
+            <Box className="rise" sx={{ textAlign: 'center', pt: { xs: 6, md: 12 }, pb: 6 }}>
+              <Typography sx={{ fontSize: { xs: 40, md: 66 }, fontWeight: 200,
+                   letterSpacing: '-.035em', lineHeight: 1.05 }}>
+                From a question<br />
+                <Box component="span" sx={{ background: 'linear-gradient(92deg,#2ee6c5,#8b7bff)',
+                     WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                  to a target
+                </Box>
+              </Typography>
+              <Typography color="text.secondary" sx={{ mt: 3, maxWidth: 560, mx: 'auto', fontWeight: 300 }}>
+                Ask about any disease in plain English. Every figure returned is a lookup or a
+                measurement — never a language model's opinion.
               </Typography>
             </Box>
-            <TableContainer>
+          )}
+
+          <Box className="glass rise" sx={{ p: 1, borderRadius: 4, maxWidth: 760, mx: 'auto',
+               boxShadow: '0 20px 60px rgba(0,0,0,.5)' }}>
+            <TextField
+              fullWidth variant="standard" autoFocus value={q}
+              onChange={e => setQ(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && ask()}
+              placeholder="find a new treatment for idiopathic pulmonary fibrosis"
+              InputProps={{
+                disableUnderline: true,
+                sx: { px: 2.5, py: 1.6, fontSize: 17, fontWeight: 300 },
+                startAdornment: <InputAdornment position="start">
+                  <Box className="material-icons-round" sx={{ color: 'primary.main' }}>search</Box>
+                </InputAdornment>,
+                endAdornment: <Button variant="contained" onClick={() => ask()} disabled={busy}
+                  sx={{ borderRadius: 3, px: 3, py: 1.1, fontWeight: 600, color: '#04150f',
+                        background: 'linear-gradient(92deg,#2ee6c5,#48d8ff)' }}>
+                  {busy ? 'Working' : 'Ask'}</Button>
+              }} />
+          </Box>
+
+          <Stack direction="row" spacing={1} sx={{ mt: 2.5, justifyContent: 'center', flexWrap: 'wrap', gap: 1 }}>
+            {EXAMPLES.map(x => (
+              <Chip key={x} label={x} size="small" variant="outlined" onClick={() => ask(x)}
+                sx={{ fontSize: 11.5, borderColor: 'rgba(255,255,255,.1)', color: 'text.secondary',
+                      '&:hover': { borderColor: 'primary.main', color: 'primary.main' } }} />
+            ))}
+          </Stack>
+
+          {busy && (
+            <Box sx={{ mt: 6, maxWidth: 900, mx: 'auto' }}>
+              <LinearProgress sx={{ height: 2, borderRadius: 2, mb: 3 }} />
+              {[0,1,2].map(i => <Box key={i} className="shimmer"
+                   sx={{ height: 54, borderRadius: 2, mb: 1.2 }} />)}
+            </Box>
+          )}
+          {err && <Alert severity="error" variant="outlined" sx={{ mt: 4, maxWidth: 760, mx: 'auto' }}>{err}</Alert>}
+
+          {data && (<Box sx={{ mt: 7 }}>
+            <Stack direction="row" spacing={2} alignItems="baseline" sx={{ mb: 3 }} className="rise">
+              <Typography variant="h4">{data.concept.name}</Typography>
+              <Chip size="small" label={data.concept.id} variant="outlined"
+                    sx={{ fontFamily: 'JetBrains Mono', fontSize: 10.5 }} />
+              <Box sx={{ flexGrow: 1 }} />
+              <Typography variant="caption" color="text.secondary">{data.seconds}s</Typography>
+            </Stack>
+
+            {data.concept.warnings.map((w, i) => (
+              <Alert key={i} severity="warning" variant="outlined" sx={{ mb: 1.5, borderRadius: 2 }}>{w}</Alert>
+            ))}
+
+            <Grid container spacing={2} sx={{ mb: 4, mt: 1 }}>
+              <Grid item xs={12} md={4}><Metric label="Circularity" accent="#f5d547"
+                value={Math.round(data.evidence.circularity * 100)} suffix="%" dp={0}
+                caption="of the published top 10 drops out once evidence derived from existing drugs is removed." /></Grid>
+              <Grid item xs={12} md={4}><Metric label="Unexplored" accent="#8b7bff"
+                value={data.evidence.n_novel} dp={0}
+                caption={`of ${data.targets.length} shortlisted targets carry no drug-derived evidence at all.`} /></Grid>
+              <Grid item xs={12} md={4}><Metric label="Already in trials" accent="#2ee6c5"
+                value={data.evidence.n_in_trials} dp={0}
+                caption="appear in at least one registered human study." /></Grid>
+            </Grid>
+
+            <Box className="glass rise" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+              <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
+                <Typography sx={{ fontWeight: 500 }}>Candidate targets</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>
+                  Ranked on evidence that is <strong>not</strong> downstream of an existing drug.
+                  Rows with a predicted structure expand — click one.
+                </Typography>
+              </Box>
               <Table size="small">
-                <TableHead><TableRow>
+                <TableHead><TableRow sx={{ '& th': { color: 'text.secondary', fontSize: 11,
+                     letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 500 } }}>
                   <TableCell>#</TableCell><TableCell>Target</TableCell>
-                  <TableCell align="right">Blind</TableCell>
-                  <TableCell align="right">Published</TableCell>
-                  <TableCell align="right">Drug evid.</TableCell>
-                  <TableCell align="right">Papers</TableCell>
-                  <TableCell align="right">Since '23</TableCell>
+                  <TableCell>Blind score</TableCell><TableCell align="right">Published</TableCell>
+                  <TableCell align="right">Drug evid.</TableCell><TableCell align="right">Papers</TableCell>
                   <TableCell align="right">Trials</TableCell>
-                  <TableCell align="center">Structure</TableCell>
                 </TableRow></TableHead>
                 <TableBody>
                   {data.targets.map((t, i) => <TargetRow key={t.symbol} t={t} i={i} />)}
                 </TableBody>
               </Table>
-            </TableContainer>
-          </Paper>
+            </Box>
 
-          {(data.gaps.length > 0 || data.evidence.failures.length > 0) && (
-            <Alert severity="info" icon={false} sx={{ mb: 3 }}>
-              <Typography variant="subtitle2" gutterBottom>What this run did not do</Typography>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {data.evidence.failures.map((f, i) => <li key={'f' + i}><strong>Lookup failed:</strong> {f}</li>)}
-                {data.gaps.map((g, i) => <li key={'g' + i}>{g}</li>)}
-                <li>No molecule was designed, and nothing here has been tested in a laboratory.</li>
-              </ul>
-            </Alert>
-          )}
-
-          <Accordion variant="outlined" disableGutters>
-            <AccordionSummary expandIcon={<Icon>expand_more</Icon>}>
-              <Typography variant="subtitle2">Full report (markdown)</Typography>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Box component="pre" sx={{ fontFamily: 'Roboto Mono', fontSize: 12,
-                   whiteSpace: 'pre-wrap', m: 0 }}>{data.report_markdown}</Box>
-            </AccordionDetails>
-          </Accordion>
-        </>)}
-
-        {!data && !busy && !err && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 6, textAlign: 'center' }}>
-            Every figure this returns is a lookup or a measurement. None is a language model's opinion.
-          </Typography>
-        )}
-      </Container>
+            {(data.gaps.length || data.evidence.failures.length) > 0 && (
+              <Box className="glass" sx={{ mt: 3, p: 3, borderRadius: 3,
+                   borderLeft: '2px solid rgba(245,213,71,.5)' }}>
+                <Typography variant="overline" color="text.secondary">What this run did not do</Typography>
+                <Stack spacing={1} sx={{ mt: 1.5 }}>
+                  {data.evidence.failures.map((f, i) => (
+                    <Typography key={'f'+i} variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>
+                      <strong style={{ color: '#f5d547' }}>Lookup failed:</strong> {f}
+                    </Typography>))}
+                  {data.gaps.map((g, i) => (
+                    <Typography key={'g'+i} variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{g}</Typography>))}
+                  <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>
+                    No molecule was designed, and nothing here has been tested in a laboratory.
+                  </Typography>
+                </Stack>
+              </Box>
+            )}
+          </Box>)}
+        </Container>
+      </Box>
     </ThemeProvider>
   );
 }
-
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);
 </script></body></html>
