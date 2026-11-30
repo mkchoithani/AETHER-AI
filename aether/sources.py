@@ -23,6 +23,9 @@ OLS = "https://www.ebi.ac.uk/ols4/api/search"
 PUBMED = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 ALPHAFOLD_DB = "https://alphafold.ebi.ac.uk/api/prediction"
 CTGOV = "https://clinicaltrials.gov/api/v2/studies"
+ENSEMBL = "https://rest.ensembl.org"
+UNIPROT = "https://rest.uniprot.org/uniprotkb"
+EUROPEPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 
 
 class SourceError(RuntimeError):
@@ -125,6 +128,46 @@ def pubmed_ids(term: str, retmax: int = 5, refresh: bool = False) -> list[str]:
                                 "retmode": "json", "sort": "relevance"})
     out = _get(f"{PUBMED}/esearch.fcgi?{q}", kind="pubmed", key=q, refresh=refresh)
     return out["esearchresult"].get("idlist", [])
+
+
+def ensembl_gene(symbol: str, species: str = "homo_sapiens", refresh: bool = False) -> dict | None:
+    """Canonical gene record: stable ID, locus, biotype, description."""
+    path = f"/lookup/symbol/{species}/{urllib.parse.quote(symbol)}?expand=0&content-type=application/json"
+    try:
+        return _get(ENSEMBL + path, kind="ensembl", key=f"{species}:{symbol}", refresh=refresh)
+    except SourceError as exc:
+        if "400" in str(exc) or "404" in str(exc):
+            return None            # the symbol is genuinely not in Ensembl
+        raise
+
+
+def uniprot_entry(accession: str, refresh: bool = False) -> dict | None:
+    """Protein function, domains, subcellular location — curated, not inferred."""
+    fields = ("accession,id,protein_name,gene_names,cc_function,ft_domain,"
+              "cc_subcellular_location,cc_disease,xref_pdb,sequence")
+    url = f"{UNIPROT}/{urllib.parse.quote(accession)}.json?fields={fields}"
+    try:
+        return _get(url, kind="uniprot", key=accession, refresh=refresh)
+    except SourceError as exc:
+        if "404" in str(exc):
+            return None
+        raise
+
+
+def europepmc(query: str, page_size: int = 10, refresh: bool = False) -> dict:
+    """Literature with titles, abstracts, DOIs and years — not just a hit count.
+
+    PubMed's esearch gives a number; a number cannot be cited. Europe PMC
+    returns the records themselves, which is what an evidence trail needs.
+    """
+    # sort=CITED desc at the API, not after paging. Europe PMC returns newest
+    # first by default, which for a well-studied pair means a page of this
+    # month's case reports with zero citations while the pivotal trials sit
+    # unseen on page nine.
+    q = urllib.parse.urlencode({"query": query, "format": "json",
+                                "pageSize": page_size, "resultType": "core",
+                                "sort": "CITED desc"})
+    return _get(f"{EUROPEPMC}/search?{q}", kind="europepmc", key=q, refresh=refresh)
 
 
 def clinical_trials(condition: str, intervention: str | None = None,

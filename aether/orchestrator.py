@@ -9,7 +9,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from . import agents, discovery, gated, sources, structure, translator, validation
+from . import (agents, discovery, evidence, gated, gene, literature,
+               sources, structure, translator, validation)
 
 
 @dataclass
@@ -18,11 +19,13 @@ class Run:
     concept: object | None = None
     targets: list = field(default_factory=list)
     evidence: object | None = None
+    records: list = field(default_factory=list)   # the shared evidence trail
+    trail: dict = field(default_factory=dict)     # grade portfolio for the run
     gaps: list[str] = field(default_factory=list)
     seconds: float = 0.0
 
 
-def run(question: str, *, shortlist: int = 8, examine: int = 0,
+def run(question: str, *, shortlist: int = 8, examine: int = 0, deep: int = 3,
         refresh: bool = False, log=lambda *a: None) -> Run:
     """One pass of the platform.
 
@@ -52,7 +55,18 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0,
         log(f"      {t.symbol:10s} papers {t.literature.get('papers')}  "
             f"trials {t.research.get('trials')}")
 
-    log("[4/6] structure")
+    log("[4/6] gene intelligence + deep literature on the top targets")
+    for t in out.targets[:deep]:
+        g = gene.profile(t.symbol, t.uniprot, refresh=refresh)
+        t.gene = g.to_dict()
+        out.records.append(g)
+        lit = literature.review(t.symbol, out.concept.name, refresh=refresh)
+        t.papers = lit.to_dict()
+        out.records.append(lit)
+        log(f"      {t.symbol:10s} {g.status.value}/{g.grade.value}  "
+            f"lit {lit.status.value} ({(lit.value or {}).get('hit_count','?')} hits)")
+
+    log("[5/6] structure")
     for t in out.targets:
         t.structure = structure.structure_for(t.uniprot, refresh=refresh)
 
@@ -62,7 +76,7 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0,
             t.tractability = discovery.examine(t.symbol, t.uniprot, refresh=refresh)
             log(f"      {t.tractability.line()}")
     else:
-        log("[5/6] chemistry examiner skipped (examine=0)")
+        log("[6/6] chemistry examiner skipped (examine=0)")
         out.gaps.append(
             "The chemistry examiner has not run for these targets yet. It is the only "
             "stage grounded in measurement rather than in somebody's published claim, "
@@ -70,8 +84,9 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0,
             "measured potency value and fits three models. Open a target and press "
             "\"Run the chemistry examiner\", or call this function with examine=N.")
 
-    log("[6/6] evidence & validation")
+    log("[7/7] evidence & validation")
     out.evidence = validation.validate(out.targets, out.concept)
+    out.trail = evidence.summarise(out.records)
 
     for g in gated.status():
         if not g["available"]:

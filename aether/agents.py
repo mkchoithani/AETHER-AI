@@ -39,6 +39,8 @@ class Target:
     research: dict = field(default_factory=dict)
     structure: dict = field(default_factory=dict)
     tractability: object | None = None
+    gene: dict = field(default_factory=dict)      # gene-intelligence evidence record
+    papers: dict = field(default_factory=dict)    # literature evidence record
 
     @property
     def drug_channel(self) -> float:

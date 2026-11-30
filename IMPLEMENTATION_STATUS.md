@@ -1,0 +1,105 @@
+# Implementation status
+
+Honest state of every component in the target architecture. **Nothing is marked
+built unless it has been run.** Updated 2026-11-29, branch
+`phase-1-scientific-foundation`.
+
+## A. Current architecture assessment
+
+Before this branch, AetherAI was 1,143 lines across 11 modules: a working
+disease→target pipeline over four public sources, with a Material UI front end
+and two known-answer test suites. Its real strengths were the *blind score*
+(ranking with drug-derived evidence removed, and reporting the resulting
+circularity) and a discipline of naming what each stage could not do.
+
+Its real weaknesses, measured not guessed:
+
+- **No gene or protein layer at all.** The platform ranked targets without ever
+  saying what a target *is*.
+- **Literature was a hit count.** A number cannot be cited or contradicted.
+- **No shared evidence schema.** Each agent returned its own dict shape, so the
+  difference between "found nothing" and "could not look" lived in whichever key
+  that agent happened to use.
+- **No licensing record.**
+- **RDKit, MCP, knowledge graph, chemistry agents: absent.**
+
+## B. Gap analysis against the target architecture
+
+| Agent in brief | Status | Note |
+|---|---|---|
+| A. Biology Translator | **built** | handles conversational phrasings; flags over-broad terms |
+| B. Literature Research | **built this branch** | Europe PMC: titles, DOIs, years, designs, contradiction flags |
+| C. Disease Intelligence | **built** | Open Targets, blind + published scoring |
+| D. Gene Intelligence | **built this branch** | Ensembl + UniProt, curated only |
+| E. CRISPR Knowledge | **not built** | licensing resolved (see LICENSES.md); agent itself pending |
+| F. Structure Intelligence | **partial** | AlphaFold DB live; no adapter interface, no Boltz-2/Chai-1/Protenix/ESMFold |
+| G. Molecular Intelligence | **not built** | needs RDKit + PubChem |
+| H. Generative Chemistry | **not built** | |
+| I. ADMET Intelligence | **not built** | |
+| J. Retrosynthesis | **not built** | |
+| K. Clinical Intelligence | **partial** | ClinicalTrials.gov wired as the research agent |
+| L. Evidence & Validation | **built this branch** | shared schema with graded claims |
+| M. Explanation | **built** | deterministic; no language model in the report path |
+| Orchestrator | **partial** | sequences and isolates failures; **not** graph-based, no conditional routing, no retries |
+| Knowledge graph | **not built** | |
+
+## C. What this branch adds
+
+| File | Lines | Does |
+|---|---|---|
+| `aether/evidence.py` | 130 | Graded evidence record: `MEASURED / PUBLISHED / AGGREGATED / PREDICTED / HYPOTHESIS`, status `OK / EMPTY / FAILED / SKIPPED / UNAVAILABLE`, sources, contradictions, uncertainty, provenance |
+| `aether/gene.py` | 190 | Gene Intelligence Agent: Ensembl locus + UniProt curated function, domains, localisation |
+| `aether/literature.py` | 130 | Literature Agent: citable records, study-design inference, negative-result flagging |
+| `tests/test_phase1.py` | 150 | 14 tests, 11 offline |
+| `LICENSES.md` | 67 | Per-dependency licensing audit |
+
+Modified: `sources.py` (Ensembl, UniProt, Europe PMC), `orchestrator.py` (new
+stages + evidence trail), `agents.py` (two slots on `Target`).
+
+## D. Design decisions worth challenging
+
+**The evidence grade is the core of the design.** A platform that averages a
+measured IC50, a GWAS hit and a model's guess into one confidence number has
+destroyed the only information a scientist needs. Grades are kept separate and
+`trustworthy_as_fact` is true only for experimental ones.
+
+**A failed lookup may not keep a value.** `Evidence.fail()` clears it. A
+half-filled value behind a failed status renders as a finding, which is the most
+dangerous bug this platform could have. Pinned by test.
+
+**No language model writes any scientific sentence.** The explanation agent
+assembles from measured values. A model here would produce better prose and,
+eventually, a confident sentence about a target nobody checked.
+
+## E. Bug found and fixed in this branch
+
+`tractability_note` reported **CARD14 as a precedented kinase target**. CARD14 is
+a MAGUK scaffold whose guanylate-kinase-like domain is catalytically dead — the
+substring "kinase" appears in a *fold* name. A wrong druggability claim attached
+to a real gene is worse than silence, because it is specific and confident. Fixed
+with an explicit pseudokinase exclusion list and pinned by two tests.
+
+## F. Phase 1 remaining
+
+1. **CRISPR Knowledge Agent** — literature-backed, research-level only.
+2. **Orchestrator → conditional routing.** Currently every stage runs for every
+   question; the brief requires agent selection by intent.
+3. **Europe PMC full text** for open-access records.
+4. **Provenance on disease/structure agents** — they predate the schema and do
+   not yet emit `Evidence`.
+
+## How to run
+
+```bash
+python3 -m aether.server            # UI at http://127.0.0.1:8900
+python3 -m aether.interface "psoriasis"
+python3 -m pytest tests/ -q         # 11 offline
+AETHER_LIVE=1 python3 -m pytest tests/ -q   # 14 with network
+```
+
+## Known limitations
+
+- Study design is inferred from title/abstract text — indicative only.
+- Only top-cited records are inspected; not a systematic review.
+- The ceiling finding stands: a published-evidence aggregator re-ranks what is
+  already published and cannot discover a novel target.
