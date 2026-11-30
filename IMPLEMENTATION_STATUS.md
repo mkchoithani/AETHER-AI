@@ -34,14 +34,14 @@ Its real weaknesses, measured not guessed:
 | E. CRISPR Knowledge | **built** | independent, literature-backed, research-level only — no protocols, no guide design |
 | F. Structure Intelligence | **built** | model adapter interface; 6 backends registered (AlphaFold DB live, AF3/Boltz-2/Chai-1/Protenix/ESMFold declaring blockers); emits Evidence graded PREDICTED |
 | G. Molecular Intelligence | **built & wired** | RDKit computed descriptors + PubChem lookup, kept apart; Tanimoto similarity; Lipinski counted never enforced |
-| H. Generative Chemistry | **not built** | |
-| I. ADMET Intelligence | **not built** | |
-| J. Retrosynthesis | **not built** | |
+| H. Generative Chemistry | **framework built** | adapter interface (REINVENT 4, SAFE-GPT, f-RAG declaring blockers) + a BRICS recombination baseline graded HYPOTHESIS |
+| I. ADMET Intelligence | **built** | PAINS/BRENK/NIH/ZINC alerts, oral-range context, QED; no predicted toxicity, carries this platform's own logD/solubility result |
+| J. Retrosynthesis | **built** | SA score, disconnection count, purchasability, citations; emits no protocols |
 | K. Clinical Intelligence | **partial** | ClinicalTrials.gov wired as the research agent |
 | L. Evidence & Validation | **built this branch** | shared schema with graded claims |
 | M. Explanation | **built** | deterministic; no language model in the report path |
 | Orchestrator | **built** | intent routing, agent registry, dependency resolution, concurrency waves, per-job failure isolation, execution trace. No retries yet |
-| Knowledge graph | **not built** | |
+| Knowledge graph | **built** | in-memory, provenance-enforced, identifier-merged; refuses ungraded edges |
 
 ## C. What this branch adds
 
@@ -90,11 +90,19 @@ with an explicit pseudokinase exclusion list and pinned by two tests.
    compounds: Open Targets knows which drugs hit each target, so the molecular
    agent characterises them. A `chemistry` intent routes to it, and it also runs
    for discovery and overview questions.
-5. **Backend capability matrix is not surfaced in the UI** — the chemistry,
-   gene, literature and perturbation records are drawn; the structure adapter
-   table is not.
-6. **H/I/J not built**: generative chemistry, ADMET, retrosynthesis.
-7. **Knowledge graph not built.**
+5. ~~Backend matrix / H / I / J / knowledge graph~~ — **all built and wired**.
+   The plan panel now shows the knowledge graph and every registered model with
+   its availability and weights licence; ADMET and synthesis feasibility appear
+   on each characterised compound.
+
+### Known performance limit
+
+A cold run on an unseen disease with ten targets takes about **85 seconds**; a
+cached one takes about five. The cost is network, not compute: ten targets
+across Open Targets, Europe PMC, PubMed, ClinicalTrials.gov, Ensembl, UniProt,
+AlphaFold DB and PubChem, with NCBI throttled to 3 requests a second. Two bounds
+were added after measuring 166s: full text is fetched only for the deep targets,
+and compound enrichment is capped at the two most advanced compounds per target.
 4. ~~UI surfacing of the plan, evidence grades and execution trace~~ — **done**.
    The interface now draws the research plan (intent, execution waves, what was
    skipped and why, per-agent timing), the evidence trail as a graded bar, and

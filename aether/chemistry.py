@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import time
 
-from . import molecule, sources
+from . import admet, molecule, retrosynthesis, sources
 from .evidence import Evidence, Grade, Source, Status, new
 
 AGENT = "chemistry-landscape"
@@ -33,7 +33,8 @@ PHASE_ORDER = {"APPROVAL": 5, "PHASE_4": 4, "PHASE_3": 3, "PHASE_2_3": 3,
                "PHASE_2": 2, "PHASE_1_2": 1, "PHASE_1": 1, "EARLY_PHASE_1": 1}
 
 
-def landscape(symbol: str, ensembl_id: str, *, characterise: int = 4,
+def landscape(symbol: str, ensembl_id: str, *, characterise: int = 3,
+              enrich: bool = True, enrich_top: int = 2,
               refresh: bool = False) -> Evidence:
     """Tractability and the compounds already made against this target."""
     t0 = time.time()
@@ -93,6 +94,32 @@ def landscape(symbol: str, ensembl_id: str, *, characterise: int = 4,
             done += 1
         elif rec.status is Status.FAILED:
             d["properties_error"] = rec.summary
+
+    # ---- liabilities and make-ability for the ones we characterised --------
+    #
+    # Bounded, and bounded on purpose. Enriching every characterised compound
+    # took a ten-target page load to 80 seconds, which is not a usable
+    # interface. The most advanced compounds are the informative ones; the
+    # eighth-ranked candidate does not change what a reader concludes.
+    if enrich:
+        for d in ordered[:enrich_top]:
+            if not d.get("properties"):
+                continue
+            # Pass the SMILES we already have and NOT the name. Passing both
+            # makes each agent re-resolve the compound through PubChem, so a
+            # four-compound target cost eight extra network round trips to
+            # re-derive a structure already in hand.
+            a = admet.assess(d.get("smiles"), refresh=refresh)
+            if a.usable:
+                d["admet"] = {"qed": a.value["qed"], "alerts": a.value["alerts"],
+                              "n_alerts": a.value["n_alerts"],
+                              "outside_oral_ranges": list(a.value["outside_oral_ranges"])}
+            f = retrosynthesis.feasibility(d.get("smiles"),
+                                           with_literature=False, refresh=refresh)
+            if f.usable:
+                d["synthesis"] = {"sa_score": f.value["sa_score"],
+                                  "difficulty": f.value["difficulty"],
+                                  "disconnections": f.value["plausible_disconnections"]}
 
     characterised = [d for d in ordered if d.get("properties")]
     space = _chemical_space(characterised)

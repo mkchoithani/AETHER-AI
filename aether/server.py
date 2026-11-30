@@ -12,7 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import discovery, explain, orchestrator, sources
+from . import (backends, discovery, explain, generative, orchestrator,
+               sources)
 
 UI = Path(__file__).resolve().parent.parent / "ui"
 _lock = threading.Semaphore(4)          # the public APIs are shared; be a good citizen
@@ -92,6 +93,9 @@ class Handler(BaseHTTPRequestHandler):
                           "estimate_seconds": run.plan.estimate_seconds}
                          if run.plan else None),
                 "trail": run.trail,
+                "graph": (run.graph.summary() if run.graph else None),
+                "backends": {"structure": backends.capability_matrix(),
+                             "generative": generative.backends()},
                 "trace": run.trace,
                 "report_markdown": explain.report(run),
             }

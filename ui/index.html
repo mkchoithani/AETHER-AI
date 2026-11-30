@@ -266,7 +266,7 @@ function GradeChip({ grade, small }) {
 }
 
 /* ── the research plan: which agents ran, which did not, and why ── */
-function PlanPanel({ plan, trace, trail }) {
+function PlanPanel({ plan, trace, trail, graph, backends }) {
   const [open, setOpen] = useState(false);
   if (!plan) return null;
   const skipped = Object.entries(plan.skipped || {});
@@ -317,6 +317,44 @@ function PlanPanel({ plan, trace, trail }) {
                     sx={{ height: 19, fontSize: 10.5, color: 'text.secondary',
                           borderColor: 'rgba(15,24,33,.15)', borderStyle: 'dashed' }} />
                   <Typography variant="caption" color="text.secondary" sx={{ pt: .2 }}>{why}</Typography>
+                </Stack>
+              ))}
+            </Stack>
+          </>)}
+
+          {graph && (<>
+            <Typography variant="overline" color="text.secondary">Knowledge graph</Typography>
+            <Stack direction="row" spacing={2} sx={{ mt: .8, mb: 2.5, flexWrap: 'wrap' }} useFlexGap>
+              <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono' }}>
+                {graph.nodes} nodes · {graph.edges} edges
+              </Typography>
+              {Object.entries(graph.by_kind || {}).map(([k, n]) => (
+                <Typography key={k} variant="caption" color="text.secondary">{n} {k}</Typography>
+              ))}
+              <Tooltip arrow title="Edges refused because their evidence carried no grade or had failed. Every edge in the graph has provenance.">
+                <Typography variant="caption"
+                  sx={{ color: graph.rejected_edges ? '#b4700a' : 'text.secondary' }}>
+                  {graph.rejected_edges} rejected
+                </Typography>
+              </Tooltip>
+            </Stack>
+          </>)}
+
+          {backends && (<>
+            <Typography variant="overline" color="text.secondary">Models this install can run</Typography>
+            <Stack spacing={.6} sx={{ mt: 1, mb: 2.5 }}>
+              {[...(backends.structure || []), ...(backends.generative || [])].map(b => (
+                <Stack key={b.key} direction="row" spacing={1.2} alignItems="flex-start">
+                  <Chip size="small" label={b.name} variant={b.available ? 'filled' : 'outlined'}
+                    sx={{ height: 19, fontSize: 10, minWidth: 104,
+                          ...(b.available
+                            ? { bgcolor: 'rgba(13,148,136,.12)', color: 'primary.main' }
+                            : { borderStyle: 'dashed', color: 'text.secondary',
+                                borderColor: 'rgba(15,24,33,.15)' }) }} />
+                  <Typography variant="caption" color="text.secondary" sx={{ pt: .2 }}>
+                    {b.available ? b.status : b.status}
+                    {b.weights_licence && ` — weights: ${b.weights_licence}`}
+                  </Typography>
                 </Stack>
               ))}
             </Stack>
@@ -507,8 +545,18 @@ function ChemistryBlock({ rec }) {
                 <Typography variant="caption" color="text.secondary"
                   sx={{ fontFamily: 'JetBrains Mono', fontSize: 10.5 }}>
                   MW {d.properties.mw} · cLogP {d.properties.clogp}
-                  {d.lipinski_breaches?.length > 0 && ` · ${d.lipinski_breaches.length} Lipinski breach`}
+                  {d.admet && ` · QED ${d.admet.qed}`}
+                  {d.synthesis && ` · SA ${d.synthesis.sa_score} (${d.synthesis.difficulty})`}
                 </Typography>
+              )}
+              {d.admet?.n_alerts > 0 && (
+                <Tooltip arrow title={Object.entries(d.admet.alerts)
+                    .map(([k, v]) => `${k}: ${v.join(', ')}`).join(' · ')
+                    + ' — a published substructure match, not an assay result. Approved drugs match these.'}>
+                  <Chip size="small" label={`${d.admet.n_alerts} alert${d.admet.n_alerts > 1 ? 's' : ''}`}
+                    sx={{ height: 16, fontSize: 9, color: '#b4700a',
+                          bgcolor: 'rgba(180,112,10,.1)' }} />
+                </Tooltip>
               )}
             </Stack>
           ))}
@@ -848,7 +896,8 @@ function App() {
               <Alert key={i} severity="warning" variant="outlined" sx={{ mb: 1.5, borderRadius: 2 }}>{w}</Alert>
             ))}
 
-            <PlanPanel plan={data.plan} trace={data.trace} trail={data.trail} />
+            <PlanPanel plan={data.plan} trace={data.trace} trail={data.trail}
+                       graph={data.graph} backends={data.backends} />
             <EvidenceTrail trail={data.trail} />
 
             <Grid container spacing={2} sx={{ mb: 4, mt: 1 }}>

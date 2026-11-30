@@ -20,7 +20,8 @@ import time
 from dataclasses import dataclass, field
 
 from . import (agents, chemistry, crispr, discovery, evidence, gated, gene,
-               literature, planner, sources, structure, translator, validation)
+               graph as kg, literature, planner, sources, structure,
+               translator, validation)
 from .evidence import Grade, Status, new
 
 
@@ -75,8 +76,14 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0, deep: int = 3,
     jobs: dict[tuple, callable] = {}
     for tg in out.targets:
         if "literature" in sel:
+            # Full text is fetched only for the targets the deep agents also
+            # cover. Reading two open-access articles for all ten targets was
+            # the single largest cost in a cold run -- twenty document fetches
+            # to enrich rows a reader never expands.
+            deep_enough = tg in out.targets[:deep]
             jobs[(tg.symbol, "literature")] = _bind(
-                literature.review, tg.symbol, out.concept.name, refresh=refresh)
+                literature.review, tg.symbol, out.concept.name,
+                read_full_text=2 if deep_enough else 0, refresh=refresh)
         if "research" in sel:
             jobs[(tg.symbol, "research")] = _bind(
                 agents.research_agent, tg.symbol, out.concept.name, refresh=refresh)
@@ -91,6 +98,9 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0, deep: int = 3,
             jobs[(tg.symbol, "crispr")] = _bind(
                 crispr.perturbation_evidence, tg.symbol, out.concept.name,
                 refresh=refresh)
+    # Chemistry is the most expensive per-target agent (it characterises real
+    # compounds), so it runs on fewer targets than the cheap lookups do.
+    for tg in out.targets[:max(1, deep - 1)]:
         if "chemistry" in sel:
             jobs[(tg.symbol, "chemistry")] = _bind(
                 chemistry.landscape, tg.symbol, tg.ensembl_id, refresh=refresh)
@@ -135,6 +145,7 @@ def run(question: str, *, shortlist: int = 8, examine: int = 0, deep: int = 3,
     # ---- validation + trail -------------------------------------------------
     out.evidence = validation.validate(out.targets, out.concept)
     out.trail = evidence.summarise(out.records)
+    out.graph = kg.build(out)
     for g in gated.status():
         if not g["available"]:
             out.gaps.append(f"{g['tool']} was not run: {g['blocker']}")
