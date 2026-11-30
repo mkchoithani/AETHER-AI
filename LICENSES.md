@@ -26,6 +26,14 @@ from the core platform.
 | **ChEMBL** | measured bioactivity | CC BY-SA 3.0 | permitted; **share-alike applies to derived data** | **required** |
 | **AlphaFold DB** | predicted structures | CC BY 4.0 | permitted **with attribution** | **required** |
 
+**Correction, 2026-11-30.** This table previously recorded Boltz-2, Chai-1 and
+Protenix as "licence not verified". They were checked against each repository's
+own LICENSE file and README, and all three are **more permissive than assumed** —
+MIT, Apache 2.0 and Apache 2.0 respectively, each explicitly covering model
+weights as well as code. Recording "unverified" when the answer was available in
+one request is the same failure as guessing, in the opposite direction: it made
+three usable models look blocked.
+
 Two of these carry real obligations rather than courtesies: **ChEMBL's
 share-alike** propagates to anything derived from its data, and **UniProt,
 AlphaFold DB and ChEMBL all require attribution**. A product built on this
@@ -44,9 +52,9 @@ platform inherits both.
 |---|---|---|---|
 | **CRISPR-GPT** | [cong-lab/crispr-gpt-pub](https://github.com/cong-lab/crispr-gpt-pub) | Code is public — 17 modules. **No LICENSE file**, which means all rights reserved by default. The authors state the full system is withheld for safety reasons pending AI regulation; what is public is a "light version". Needs an OpenAI key. | **Not bundled, not redistributed.** Optional local adapter: the researcher clones it themselves and sets `AETHER_CRISPR_GPT_DIR`. See `aether/gated.py`. |
 | **AlphaFold 3** | DeepMind | Weights granted per non-commercial applicant by application; **not downloadable**. The licence restricts output as well as weights. | Adapter present, gated on `AF3_WEIGHTS_DIR`. AlphaFold DB (AF2 lineage, CC BY 4.0) used instead. |
-| **Boltz-2** | [jwohlwend/boltz](https://github.com/jwohlwend/boltz) | Licence not yet verified by us. Separately: Boe *et al.*, *Digital Discovery* 2026, **5**, 5001 report its affinity predictions are insensitive to pose quality and to mutation of key pocket residues. | **Not integrated.** Structure prediction may be fine; the affinity output should not be trusted until it passes a known-answer test. |
-| **Chai-1** | [chaidiscovery/chai-lab](https://github.com/chaidiscovery/chai-lab) | Not yet evaluated. | Not integrated. |
-| **Protenix** | [bytedance/Protenix](https://github.com/bytedance/Protenix) | Not yet evaluated. | Not integrated. |
+| **Boltz-2** | [jwohlwend/boltz](https://github.com/jwohlwend/boltz) | **Verified 2026-11-30: MIT for code AND weights**, explicitly permitting academic and commercial use. Separately: Boe *et al.*, *Digital Discovery* 2026, **5**, 5001 report its affinity predictions are insensitive to pose quality and to mutation of key pocket residues. | **Not integrated — and licensing is not why.** The blockers are GPU compute and the fact that its affinity output has not passed a known-answer test here. |
+| **Chai-1** | [chaidiscovery/chai-lab](https://github.com/chaidiscovery/chai-lab) | **Verified 2026-11-30: Apache 2.0 covering code and model weights**, academic and commercial use permitted. | **Not integrated.** Blocker is compute and validation, not licence. |
+| **Protenix** | [bytedance/Protenix](https://github.com/bytedance/Protenix) | **Verified 2026-11-30: Apache 2.0 including model parameters.** | **Not integrated.** Blocker is compute and validation, not licence. |
 | **ESMFold** | [facebookresearch/esm](https://github.com/facebookresearch/esm) | Not yet evaluated. | Not integrated. |
 
 ## Optional components

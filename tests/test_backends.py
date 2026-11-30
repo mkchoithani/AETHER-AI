@@ -40,12 +40,39 @@ def test_code_and_weights_licences_are_separate_fields():
     assert "NOT permitted" in af3.commercial_use
 
 
-def test_an_unverified_licence_says_so_rather_than_guessing():
-    for key in ("boltz2", "chai1", "protenix", "esmfold"):
-        b = backends.REGISTRY[key]
-        assert any(w in b.weights_licence.lower()
-                   for w in ("not verified", "not yet evaluated", "verify")), \
-            f"{key} claims a weights licence this project never checked"
+def test_a_weights_licence_is_either_verified_or_says_it_is_not():
+    """Never a bare guess. Either a named licence with the date it was checked,
+    or an explicit statement that nobody checked.
+
+    This test previously asserted that Boltz-2, Chai-1 and Protenix were all
+    unverified. They were checked on 2026-11-30 and turned out MORE permissive
+    than assumed -- MIT, Apache 2.0 and Apache 2.0, covering weights as well as
+    code. The test now enforces the rule rather than the old answer.
+    """
+    for key, b in backends.REGISTRY.items():
+        lic = b.weights_licence.lower()
+        verified = "verified" in lic and any(c in b.weights_licence
+                                             for c in ("20", "MIT", "Apache", "CC"))
+        disclaimed = any(w in lic for w in ("not verified", "not yet evaluated",
+                                            "verify separately", "granted by"))
+        assert verified or disclaimed, \
+            f"{key} states a weights licence with neither a check nor a caveat: " \
+            f"{b.weights_licence!r}"
+
+
+def test_a_permissive_licence_does_not_imply_the_model_is_validated():
+    """Licensing and trustworthiness are different questions.
+
+    Boltz-2 is MIT for code and weights, which says nothing about whether its
+    output can be believed -- and this project has a published reason to doubt
+    one part of it.
+    """
+    boltz = backends.REGISTRY["boltz2"]
+    assert "permitted" in boltz.commercial_use
+    caveats = " ".join(boltz.caveats).lower()
+    assert "affinity" in caveats and "known-answer" in caveats
+    ok, why = boltz.available()
+    assert ok is False and "licens" in why.lower()        # blocker is not licensing
 
 
 def test_alphafold_db_cannot_be_asked_for_a_ligand_complex():

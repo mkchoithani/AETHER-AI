@@ -121,7 +121,9 @@ register(AlphaFoldDB(
     confidence_meaning="per-residue confidence in the local structure, 0-100; "
                        "above 90 is very high, below 50 usually means disordered",
     confidence_range=(0.0, 100.0),
-    code_licence="Apache 2.0 (AlphaFold 2)", weights_licence="CC BY 4.0 (database)",
+    code_licence="Apache 2.0 (AlphaFold 2)",
+    weights_licence="CC BY 4.0 — verified 2026-11-30 from the AlphaFold DB terms; "
+                    "attribution required",
     commercial_use="permitted with attribution",
     repo="https://alphafold.ebi.ac.uk/",
     notes="Precomputed for most of UniProt. No ligands, no nucleic acids.",
@@ -144,17 +146,19 @@ register(_gated(
     caveats=("output is licence-restricted too, not only the weights",)))
 
 register(_gated(
-    "not installed. Clone the repository and set BOLTZ_DIR; weights licensing must "
-    "be verified separately before any deployment",
+    "not installed. Clone the repository and set BOLTZ_DIR. Licensing is NOT the "
+    "blocker: code and weights are both MIT. The blockers are GPU compute and the "
+    "fact that no known-answer test has been run against it here",
     key="boltz2", name="Boltz-2", lineage="Boltz",
     accepts=(InputKind.PROTEIN, InputKind.PROTEIN_LIGAND, InputKind.NUCLEIC,
              InputKind.COMPLEX),
     confidence_metric="confidence score + predicted affinity",
     confidence_meaning="structure confidence, plus a binding-affinity estimate",
     confidence_range=(0.0, 1.0),
-    code_licence="MIT (code) — verify at the repository",
-    weights_licence="NOT VERIFIED by this project",
-    commercial_use="unverified — do not assume",
+    code_licence="MIT",
+    weights_licence="MIT — verified 2026-11-30 from the repository README",
+    commercial_use="permitted: the authors state code and weights are both MIT, "
+                   "freely usable for academic and commercial purposes",
     repo="https://github.com/jwohlwend/boltz", env_var="BOLTZ_DIR",
     caveats=(
         "AFFINITY OUTPUT IS NOT TRUSTED HERE. Boe et al., Digital Discovery 2026, "
@@ -166,31 +170,39 @@ register(_gated(
         "test before it is used for anything.",)))
 
 register(_gated(
-    "not installed. Clone the repository and set CHAI_DIR; licence not yet "
-    "evaluated by this project",
+    "not installed. Clone the repository and set CHAI_DIR. Licensing is NOT the "
+    "blocker: code and weights are Apache 2.0. The blockers are GPU compute and "
+    "validation",
     key="chai1", name="Chai-1", lineage="Chai",
     accepts=(InputKind.PROTEIN, InputKind.PROTEIN_LIGAND, InputKind.COMPLEX),
     confidence_metric="per-token confidence",
     confidence_meaning="model-reported confidence; semantics differ from pLDDT",
     confidence_range=(0.0, 1.0),
-    code_licence="not yet evaluated", weights_licence="not yet evaluated",
-    commercial_use="unverified",
+    code_licence="Apache 2.0",
+    weights_licence="Apache 2.0 — verified 2026-11-30; the README states the "
+                    "licence covers both code and model weights",
+    commercial_use="permitted",
     repo="https://github.com/chaidiscovery/chai-lab", env_var="CHAI_DIR",
-    caveats=("not evaluated by this project; listed so the adapter exists",)))
+    caveats=("licence verified; accuracy on this platform's targets is not — no "
+             "known-answer test has been run against it here",)))
 
 register(_gated(
-    "not installed. Clone the repository and set PROTENIX_DIR; licence not yet "
-    "evaluated by this project",
+    "not installed. Clone the repository and set PROTENIX_DIR. Licensing is NOT "
+    "the blocker: code and weights are Apache 2.0. The blockers are GPU compute "
+    "and validation",
     key="protenix", name="Protenix", lineage="AlphaFold 3-style",
     accepts=(InputKind.PROTEIN, InputKind.PROTEIN_LIGAND, InputKind.NUCLEIC,
              InputKind.COMPLEX),
     confidence_metric="pLDDT-style",
     confidence_meaning="per-residue confidence, AlphaFold 3-style reimplementation",
     confidence_range=(0.0, 100.0),
-    code_licence="not yet evaluated", weights_licence="not yet evaluated",
-    commercial_use="unverified",
+    code_licence="Apache 2.0",
+    weights_licence="Apache 2.0 — verified 2026-11-30; the README states the "
+                    "project including model parameters is Apache 2.0",
+    commercial_use="permitted",
     repo="https://github.com/bytedance/Protenix", env_var="PROTENIX_DIR",
-    caveats=("an open reimplementation; agreement with AlphaFold 3 is not assumed",)))
+    caveats=("an open reimplementation; agreement with AlphaFold 3 is not assumed",
+             "accuracy on this platform's targets is untested here",)))
 
 register(_gated(
     "not installed. Clone the repository and set ESM_DIR",
