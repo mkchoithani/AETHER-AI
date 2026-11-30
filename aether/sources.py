@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -35,7 +36,7 @@ class SourceError(RuntimeError):
 # NCBI asks unauthenticated clients to stay under 3 requests a second and blocks
 # IPs that do not. A benchmark sweep makes hundreds of calls, so the limiter is
 # here rather than left to each caller to remember.
-_RATE = {"pubmed": 0.34}
+_RATE = {"pubmed": 0.34, "europepmc": 0.2}
 _last: dict[str, float] = {}
 
 
@@ -84,9 +85,29 @@ def _get(url: str, *, data: bytes | None = None, kind: str, key: str,
             return out
         except Exception as exc:                      # noqa: BLE001 - re-raised below
             last = exc
-            if attempt < tries - 1:
-                time.sleep(1.5 * (attempt + 1))
-    raise SourceError(f"{kind} failed after {tries} tries: {type(last).__name__}: {last}")
+            if attempt < tries - 1 and _worth_retrying(exc):
+                # Exponential backoff with a throttle-aware floor. Retrying a 404
+                # or a malformed query just wastes someone else's capacity, so
+                # only transient failures are retried at all.
+                time.sleep(min(8.0, 1.5 * (2 ** attempt)))
+                continue
+            break
+    raise SourceError(f"{kind} failed after {attempt + 1} "
+                      f"{'try' if attempt == 0 else 'tries'}: "
+                      f"{type(last).__name__}: {last}")
+
+
+# Status codes worth another attempt: the server is busy or briefly broken.
+# 404 and 400 mean the thing genuinely is not there or the query is wrong, and
+# repeating them is just noise on somebody else's service.
+RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+def _worth_retrying(exc: Exception) -> bool:
+    code = getattr(exc, "code", None)
+    if code is not None:
+        return code in RETRYABLE_STATUS
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, OSError))
 
 
 def graphql(query: str, refresh: bool = False) -> dict:
@@ -168,6 +189,49 @@ def europepmc(query: str, page_size: int = 10, refresh: bool = False) -> dict:
                                 "pageSize": page_size, "resultType": "core",
                                 "sort": "CITED desc"})
     return _get(f"{EUROPEPMC}/search?{q}", kind="europepmc", key=q, refresh=refresh)
+
+
+def europepmc_fulltext(pmcid: str, refresh: bool = False) -> str | None:
+    """Full text of an OPEN-ACCESS record, as plain text.
+
+    Only ever called for records Europe PMC flags open access. Full text for
+    anything else belongs to its publisher, and this project does not scrape it.
+    Returns None when the article has no full text in the open subset, which is
+    a normal answer rather than a failure.
+    """
+    path = _cache_key("fulltext", pmcid)
+    if path.exists() and not refresh:
+        return path.read_text() or None
+    _throttle("europepmc")
+    url = f"{EUROPEPMC}/{urllib.parse.quote(pmcid)}/fullTextXML"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            xml = resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 403):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("")            # remember the absence, do not re-ask
+            return None
+        raise SourceError(f"full text for {pmcid}: HTTP {exc.code}")
+    except Exception as exc:               # noqa: BLE001
+        raise SourceError(f"full text for {pmcid}: {type(exc).__name__}: {exc}")
+    text = _xml_to_text(xml)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return text or None
+
+
+def _xml_to_text(xml: bytes) -> str:
+    """Strip tags without an XML parser dependency, keeping sentence spacing."""
+    import re
+    body = re.split(rb"<body[^>]*>", xml, maxsplit=1)
+    chunk = body[1] if len(body) > 1 else xml
+    chunk = re.split(rb"</body>", chunk, maxsplit=1)[0]
+    chunk = re.sub(rb"<(table-wrap|fig|ref-list|xref)[^>]*>.*?</\1>", b" ", chunk,
+                   flags=re.S)
+    txt = re.sub(rb"<[^>]+>", b" ", chunk).decode("utf-8", "replace")
+    return " ".join(txt.split())
 
 
 def clinical_trials(condition: str, intervention: str | None = None,

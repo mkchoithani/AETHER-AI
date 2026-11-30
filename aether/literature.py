@@ -58,7 +58,7 @@ def _paper(rec: dict) -> dict:
         "authors": rec.get("authorString", ""),
         "journal": (rec.get("journalInfo") or {}).get("journal", {}).get("title", ""),
         "year": int(rec["pubYear"]) if str(rec.get("pubYear", "")).isdigit() else None,
-        "doi": doi, "pmid": pmid,
+        "doi": doi, "pmid": pmid, "pmcid": rec.get("pmcid") or "",
         "open_access": rec.get("isOpenAccess") == "Y",
         "citations": rec.get("citedByCount"),
         "design": _design_of(f"{rec.get('title','')} {abstract}"),
@@ -68,7 +68,33 @@ def _paper(rec: dict) -> dict:
     }
 
 
-def review(symbol: str, disease: str, limit: int = 12, refresh: bool = False) -> Evidence:
+# Sentences worth lifting from a full text: a claim about the pair, not method.
+CLAIM_CUES = ("we show", "we found", "we demonstrate", "these results",
+              "we conclude", "our findings", "taken together", "in conclusion",
+              "this study shows", "suggest that")
+
+
+def key_sentences(text: str, symbol: str, limit: int = 3) -> list[str]:
+    """Author-stated conclusions that mention the target, verbatim.
+
+    Verbatim is the point: a paraphrase of a scientific claim is a new claim
+    that nobody wrote. These are quoted or they are not used.
+    """
+    out: list[str] = []
+    for raw in text.replace("; ", ". ").split(". "):
+        s = raw.strip()
+        if len(s) < 40 or len(s) > 400:
+            continue
+        low = s.lower()
+        if symbol.lower() in low and any(c in low for c in CLAIM_CUES):
+            out.append(s if s.endswith(".") else s + ".")
+            if len(out) >= limit:
+                break
+    return out
+
+
+def review(symbol: str, disease: str, limit: int = 12, refresh: bool = False,
+           read_full_text: int = 2) -> Evidence:
     """What the literature actually says about this target and this disease."""
     t0 = time.time()
     query = f'"{symbol}" AND "{disease}"'
@@ -102,6 +128,21 @@ def review(symbol: str, disease: str, limit: int = 12, refresh: bool = False) ->
             ev.contradictions.append(
                 f"{p['title'][:90]} ({p['year']}) — contains negative-result language; "
                 f"read it before relying on the positive ones")
+
+    # Read the full text of the most-cited open-access records, where the
+    # publisher has made that legal and Europe PMC hosts it.
+    read = 0
+    for p in papers:
+        if read >= read_full_text or not p.get("open_access") or not p.get("pmcid"):
+            continue
+        try:
+            text = sources.europepmc_fulltext(p["pmcid"], refresh=refresh)
+        except sources.SourceError:
+            continue                       # one article failing is not the agent failing
+        if text:
+            p["key_sentences"] = key_sentences(text, symbol)
+            p["full_text_read"] = True
+            read += 1
 
     years = [p["year"] for p in papers if p["year"]]
     designs = {}
