@@ -32,7 +32,19 @@ PATTERNS = [
     re.compile(r"\b(?:treatment|drug|therapy|target|medicine|cure|inhibitor)s?\s+"
                r"(?:for|against|in)\s+(?P<d>.+)", re.I),
     re.compile(r"^(?:about|on|regarding)\s+(?P<d>.+)", re.I),
+    # General fallback: a question built around any preposition, e.g.
+    # "what is in clinical trials for psoriasis", "CRISPR work on CARD14",
+    # "structure of TYK2". Listed last so the specific framings win first.
+    re.compile(r"\b(?:for|in|against|about|on|of|with)\s+(?P<d>[a-z0-9][^?.!,]{2,})$", re.I),
 ]
+
+# Words that are never a disease, stripped from the front of a captured phrase
+# so "clinical trials for psoriasis" does not resolve as "clinical trials".
+NOT_A_DISEASE = re.compile(
+    r"^(?:clinical\s+trials?|trials?|studies|research|papers?|literature|"
+    r"treatments?|drugs?|therapies|targets?|structures?|genes?|proteins?|"
+    r"crispr(?:\s+\w+)?|work|evidence|data)\s+(?:for|in|on|against|of)\s+",
+    re.I)
 LEADING_ARTICLE = re.compile(r"^(?:a|an|the|new|novel|better)\s+", re.I)
 
 
@@ -67,6 +79,7 @@ def extract_disease_phrase(text: str) -> str:
                 if stripped == tail:
                     break
                 tail = stripped
+            tail = NOT_A_DISEASE.sub("", tail).strip()
             if tail:
                 return tail
     # No recognised framing: treat the whole thing as the disease name. A bare

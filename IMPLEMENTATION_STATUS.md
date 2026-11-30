@@ -31,7 +31,7 @@ Its real weaknesses, measured not guessed:
 | B. Literature Research | **built this branch** | Europe PMC: titles, DOIs, years, designs, contradiction flags |
 | C. Disease Intelligence | **built** | Open Targets, blind + published scoring |
 | D. Gene Intelligence | **built this branch** | Ensembl + UniProt, curated only |
-| E. CRISPR Knowledge | **not built** | licensing resolved (see LICENSES.md); agent itself pending |
+| E. CRISPR Knowledge | **built** | independent, literature-backed, research-level only — no protocols, no guide design |
 | F. Structure Intelligence | **partial** | AlphaFold DB live; no adapter interface, no Boltz-2/Chai-1/Protenix/ESMFold |
 | G. Molecular Intelligence | **not built** | needs RDKit + PubChem |
 | H. Generative Chemistry | **not built** | |
@@ -40,7 +40,7 @@ Its real weaknesses, measured not guessed:
 | K. Clinical Intelligence | **partial** | ClinicalTrials.gov wired as the research agent |
 | L. Evidence & Validation | **built this branch** | shared schema with graded claims |
 | M. Explanation | **built** | deterministic; no language model in the report path |
-| Orchestrator | **partial** | sequences and isolates failures; **not** graph-based, no conditional routing, no retries |
+| Orchestrator | **built** | intent routing, agent registry, dependency resolution, concurrency waves, per-job failure isolation, execution trace. No retries yet |
 | Knowledge graph | **not built** | |
 
 ## C. What this branch adds
@@ -50,7 +50,9 @@ Its real weaknesses, measured not guessed:
 | `aether/evidence.py` | 130 | Graded evidence record: `MEASURED / PUBLISHED / AGGREGATED / PREDICTED / HYPOTHESIS`, status `OK / EMPTY / FAILED / SKIPPED / UNAVAILABLE`, sources, contradictions, uncertainty, provenance |
 | `aether/gene.py` | 190 | Gene Intelligence Agent: Ensembl locus + UniProt curated function, domains, localisation |
 | `aether/literature.py` | 130 | Literature Agent: citable records, study-design inference, negative-result flagging |
-| `tests/test_phase1.py` | 150 | 14 tests, 11 offline |
+| `aether/planner.py` | 215 | Intent classifier, agent registry, dependency resolution, concurrency waves |
+| `aether/crispr.py` | 175 | CRISPR Knowledge Agent: published perturbation work, modality inference, negative-result flagging |
+| `tests/test_phase1.py` + `tests/test_planner.py` | 300 | 33 tests, 30 offline |
 | `LICENSES.md` | 67 | Per-dependency licensing audit |
 
 Modified: `sources.py` (Ensembl, UniProt, Europe PMC), `orchestrator.py` (new
@@ -81,12 +83,13 @@ with an explicit pseudokinase exclusion list and pinned by two tests.
 
 ## F. Phase 1 remaining
 
-1. **CRISPR Knowledge Agent** — literature-backed, research-level only.
-2. **Orchestrator → conditional routing.** Currently every stage runs for every
-   question; the brief requires agent selection by intent.
-3. **Europe PMC full text** for open-access records.
-4. **Provenance on disease/structure agents** — they predate the schema and do
-   not yet emit `Evidence`.
+1. **Europe PMC full text** for open-access records (titles and abstracts only today).
+2. **Structure agent provenance** — the disease agent now emits `Evidence`; the
+   structure agent still returns a plain dict.
+3. **Retries and backoff** in the orchestrator. Failures are isolated and
+   recorded, but not retried.
+4. **UI surfacing** of the plan, the evidence grades and the execution trace —
+   all three exist in the API response and none is drawn yet.
 
 ## How to run
 
