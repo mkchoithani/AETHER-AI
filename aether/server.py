@@ -30,6 +30,12 @@ def _target_json(t) -> dict:
                          {"verdict": t.tractability.verdict, "ran": t.tractability.ran,
                           "chembl_id": t.tractability.chembl_id,
                           "n_compounds": t.tractability.n_compounds}),
+        # Phase 1 agents. Each is a full evidence record -- grade, status,
+        # sources, uncertainty, limitations -- not a bare value, so the
+        # interface can show WHY a figure should or should not be trusted.
+        "gene": t.gene or None,
+        "papers": t.papers or None,
+        "crispr": t.crispr or None,
     }
 
 
@@ -76,6 +82,16 @@ class Handler(BaseHTTPRequestHandler):
                              "n_in_trials": ev.n_in_trials, "notes": ev.notes,
                              "failures": ev.failures},
                 "gaps": run.gaps,
+                "plan": ({"intent": run.plan.intent.value,
+                          "explain": run.plan.explain(),
+                          "selected": run.plan.selected,
+                          "skipped": run.plan.skipped,
+                          "stages": run.plan.stages,
+                          "n_targets": run.plan.n_targets,
+                          "estimate_seconds": run.plan.estimate_seconds}
+                         if run.plan else None),
+                "trail": run.trail,
+                "trace": run.trace,
                 "report_markdown": explain.report(run),
             }
             return self._send(200, json.dumps(payload).encode(), "application/json")

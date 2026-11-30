@@ -243,6 +243,249 @@ function Metric({ label, value, suffix, dp, caption, accent }) {
   );
 }
 
+/* ── grades: the whole point of the evidence schema, so it gets real colour ── */
+const GRADE = {
+  measured:   { c: '#0d9488', label: 'measured',   note: 'an experimental value from a primary source' },
+  published:  { c: '#2a7de1', label: 'published',  note: 'asserted in peer-reviewed literature' },
+  aggregated: { c: '#6d5ae0', label: 'aggregated', note: 'a score computed by a database over other evidence' },
+  predicted:  { c: '#b4700a', label: 'predicted',  note: "a model's output, no experiment behind it" },
+  hypothesis: { c: '#d08a1a', label: 'hypothesis', note: 'generated, not checked against anything' },
+  unknown:    { c: '#8a97a5', label: 'unknown',    note: 'could not be established' },
+};
+
+function GradeChip({ grade, small }) {
+  const g = GRADE[grade] || GRADE.unknown;
+  return (
+    <Tooltip arrow title={g.note}>
+      <Chip size="small" label={g.label}
+        sx={{ height: small ? 17 : 20, fontSize: small ? 9.5 : 10.5, fontWeight: 600,
+              letterSpacing: '.04em', color: g.c, bgcolor: `${g.c}14`,
+              border: `1px solid ${g.c}40` }} />
+    </Tooltip>
+  );
+}
+
+/* ── the research plan: which agents ran, which did not, and why ── */
+function PlanPanel({ plan, trace, trail }) {
+  const [open, setOpen] = useState(false);
+  if (!plan) return null;
+  const skipped = Object.entries(plan.skipped || {});
+  return (
+    <Box className="glass rise" sx={{ borderRadius: 3, mb: 2, overflow: 'hidden' }}>
+      <Box sx={{ px: 3, py: 2, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 1.5 }}
+           onClick={() => setOpen(o => !o)}>
+        <Box className="material-icons-round" sx={{ fontSize: 19, color: 'primary.main' }}>account_tree</Box>
+        <Box sx={{ flexGrow: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            Research plan — read as a <Box component="span" sx={{ color: 'primary.main' }}>
+            {plan.intent === 'overview' ? 'broad overview' : plan.intent.replace(/_/g, ' ')}</Box> question
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {plan.selected.length} agents ran · {skipped.length} skipped ·{' '}
+            {trail?.records ?? 0} evidence records
+          </Typography>
+        </Box>
+        <Box className="material-icons-round" sx={{ fontSize: 18, color: 'text.secondary',
+             transition: '.2s', transform: open ? 'rotate(180deg)' : 'none' }}>expand_more</Box>
+      </Box>
+      <Collapse in={open} unmountOnExit>
+        <Box sx={{ px: 3, pb: 3 }}>
+          <Typography variant="overline" color="text.secondary">Execution waves</Typography>
+          <Stack spacing={1} sx={{ mt: 1, mb: 2.5 }}>
+            {(plan.stages || []).map((wave, i) => (
+              <Stack key={i} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono',
+                     color: 'text.secondary', width: 54 }}>wave {i + 1}</Typography>
+                {wave.map(a => (
+                  <Chip key={a} size="small" label={a}
+                    sx={{ height: 21, fontSize: 11, bgcolor: 'rgba(13,148,136,.10)',
+                          color: 'primary.main', border: '1px solid rgba(13,148,136,.25)' }} />
+                ))}
+                {wave.length > 1 && (
+                  <Typography variant="caption" color="text.secondary">— concurrent</Typography>
+                )}
+              </Stack>
+            ))}
+          </Stack>
+
+          {skipped.length > 0 && (<>
+            <Typography variant="overline" color="text.secondary">Not run, and why</Typography>
+            <Stack spacing={.6} sx={{ mt: 1, mb: 2.5 }}>
+              {skipped.map(([a, why]) => (
+                <Stack key={a} direction="row" spacing={1.2} alignItems="flex-start">
+                  <Chip size="small" label={a} variant="outlined"
+                    sx={{ height: 19, fontSize: 10.5, color: 'text.secondary',
+                          borderColor: 'rgba(15,24,33,.15)', borderStyle: 'dashed' }} />
+                  <Typography variant="caption" color="text.secondary" sx={{ pt: .2 }}>{why}</Typography>
+                </Stack>
+              ))}
+            </Stack>
+          </>)}
+
+          {trace?.length > 0 && (<>
+            <Typography variant="overline" color="text.secondary">Timing</Typography>
+            <Stack direction="row" spacing={2} sx={{ mt: .8, flexWrap: 'wrap' }}>
+              {trace.map((t, i) => (
+                <Typography key={i} variant="caption" color="text.secondary"
+                  sx={{ fontFamily: 'JetBrains Mono' }}>{t.agent} {t.seconds}s</Typography>
+              ))}
+            </Stack>
+          </>)}
+        </Box>
+      </Collapse>
+    </Box>
+  );
+}
+
+/* ── what grade of evidence is this dossier actually made of? ── */
+function EvidenceTrail({ trail }) {
+  if (!trail || !trail.records) return null;
+  const order = ['measured', 'published', 'aggregated', 'predicted', 'hypothesis'];
+  const present = order.filter(g => trail.by_grade?.[g]);
+  const total = present.reduce((n, g) => n + trail.by_grade[g], 0) || 1;
+  return (
+    <Box className="glass rise" sx={{ p: 2.5, borderRadius: 3, mb: 2 }}>
+      <Stack direction="row" alignItems="baseline" spacing={1.5} sx={{ mb: 1.2 }}>
+        <Typography variant="overline" color="text.secondary">Evidence trail</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {trail.experimental} of {trail.records} records rest on experiment
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Typography variant="caption" color="text.secondary">
+          {(trail.sources || []).join(' · ')}
+        </Typography>
+      </Stack>
+      <Stack direction="row" sx={{ height: 8, borderRadius: 4, overflow: 'hidden', mb: 1.2 }}>
+        {present.map(g => (
+          <Tooltip key={g} arrow title={`${trail.by_grade[g]} × ${GRADE[g].label} — ${GRADE[g].note}`}>
+            <Box sx={{ width: `${trail.by_grade[g] / total * 100}%`, bgcolor: GRADE[g].c }} />
+          </Tooltip>
+        ))}
+      </Stack>
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        {present.map(g => <GradeChip key={g} grade={g} small />)}
+      </Stack>
+      {trail.failed?.length > 0 && (
+        <Alert severity="warning" variant="outlined" sx={{ mt: 1.5, borderRadius: 2, py: .4 }}>
+          <Typography variant="caption">
+            {trail.failed.length} lookup{trail.failed.length > 1 ? 's' : ''} failed and{' '}
+            {trail.failed.length > 1 ? 'are' : 'is'} reported as unknown, never as zero:{' '}
+            {trail.failed.map(f => `${f.agent} (${f.why})`).join('; ')}
+          </Typography>
+        </Alert>
+      )}
+    </Box>
+  );
+}
+
+/* ── gene intelligence, literature and perturbation, per target ── */
+function AgentRecord({ rec, title, children }) {
+  if (!rec) return null;
+  const failed = rec.status === 'failed';
+  return (
+    <Box sx={{ mt: 2.5 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: .8 }}>
+        <Typography variant="overline" color="text.secondary">{title}</Typography>
+        {failed ? <Chip size="small" label="lookup failed" sx={{ height: 17, fontSize: 9.5,
+                      color: '#b4700a', bgcolor: 'rgba(180,112,10,.1)' }} />
+                : <GradeChip grade={rec.grade} small />}
+      </Stack>
+      {failed
+        ? <Typography variant="caption" color="text.secondary">
+            {rec.summary} — treated as unknown, not as zero.
+          </Typography>
+        : children}
+      {!failed && rec.uncertainty && (
+        <Typography variant="caption" color="text.secondary"
+          sx={{ display: 'block', mt: .8, fontStyle: 'italic' }}>{rec.uncertainty}</Typography>
+      )}
+      {(rec.limitations || []).map((l, i) => (
+        <Typography key={i} variant="caption" color="text.secondary"
+          sx={{ display: 'block', mt: .4 }}>· {l}</Typography>
+      ))}
+    </Box>
+  );
+}
+
+function GeneBlock({ rec }) {
+  const v = rec?.value;
+  return (
+    <AgentRecord rec={rec} title="Gene intelligence">
+      {v && <>
+        <Typography variant="body2" sx={{ fontSize: 13 }}>{rec.summary}</Typography>
+        {v.function && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: .8 }}>
+            <strong>Function{v.function_experimental ? ' (experimental)' : ' (inferred)'}:</strong>{' '}
+            {v.function.slice(0, 260)}{v.function.length > 260 ? '…' : ''}
+          </Typography>
+        )}
+        {v.localisation?.length > 0 && (
+          <Stack direction="row" spacing={.7} sx={{ mt: 1, flexWrap: 'wrap' }} useFlexGap>
+            {v.localisation.map(l => <Chip key={l} size="small" label={l} variant="outlined"
+              sx={{ height: 19, fontSize: 10, borderColor: 'rgba(15,24,33,.12)' }} />)}
+          </Stack>
+        )}
+      </>}
+    </AgentRecord>
+  );
+}
+
+function PapersBlock({ rec }) {
+  const v = rec?.value;
+  return (
+    <AgentRecord rec={rec} title="Literature">
+      {v && <>
+        <Typography variant="body2" sx={{ fontSize: 13 }}>{rec.summary}</Typography>
+        <Stack spacing={.8} sx={{ mt: 1.2 }}>
+          {(v.papers || []).slice(0, 4).map((p, i) => (
+            <Box key={i}>
+              <Link href={p.url} target="_blank" rel="noopener" underline="hover"
+                variant="caption" sx={{ fontWeight: 500 }}>{p.title}</Link>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                {p.year} · {p.design} · cited {p.citations ?? 0}
+                {p.open_access ? ' · open access' : ''}
+              </Typography>
+            </Box>
+          ))}
+        </Stack>
+        {(rec.contradictions || []).length > 0 && (
+          <Alert severity="warning" variant="outlined" sx={{ mt: 1.2, borderRadius: 2, py: .3 }}>
+            <Typography variant="caption">
+              <strong>Possible negative results — read these before the positive ones:</strong>
+              {rec.contradictions.slice(0, 2).map((c, i) => <Box key={i} component="div">· {c}</Box>)}
+            </Typography>
+          </Alert>
+        )}
+      </>}
+    </AgentRecord>
+  );
+}
+
+function CrisprBlock({ rec }) {
+  const v = rec?.value;
+  return (
+    <AgentRecord rec={rec} title="Perturbation evidence">
+      {v && <>
+        <Typography variant="body2" sx={{ fontSize: 13 }}>{rec.summary}</Typography>
+        {(v.modalities_seen || []).length > 0 && (
+          <Stack spacing={.8} sx={{ mt: 1.2 }}>
+            {v.modalities_seen.map(m => (
+              <Box key={m}>
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  {m.replace(/_/g, ' ')}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  tells you {v.modalities[m]?.tells_you} — but {v.modalities[m]?.caveat}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </>}
+    </AgentRecord>
+  );
+}
+
 /* ── the chemistry examiner: the only stage that touches measured outcomes ── */
 function Examiner({ symbol, uniprot }) {
   const [state, setState] = useState('idle');   // idle | running | done | failed
@@ -438,6 +681,9 @@ function TargetRow({ t, i }) {
                     variant="caption" underline="hover">download PDB</Link>}
                 </Stack>
                 <Examiner symbol={t.symbol} uniprot={t.uniprot} />
+                <GeneBlock rec={t.gene} />
+                <PapersBlock rec={t.papers} />
+                <CrisprBlock rec={t.crispr} />
               </Grid>
             </Grid>
           </Box>
@@ -543,6 +789,9 @@ function App() {
             {data.concept.warnings.map((w, i) => (
               <Alert key={i} severity="warning" variant="outlined" sx={{ mb: 1.5, borderRadius: 2 }}>{w}</Alert>
             ))}
+
+            <PlanPanel plan={data.plan} trace={data.trace} trail={data.trail} />
+            <EvidenceTrail trail={data.trail} />
 
             <Grid container spacing={2} sx={{ mb: 4, mt: 1 }}>
               <Grid item xs={12} md={4}><Metric label="Circularity" accent="#b4700a"

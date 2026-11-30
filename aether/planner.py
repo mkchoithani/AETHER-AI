@@ -27,7 +27,10 @@ class Intent(str, Enum):
     LITERATURE_REVIEW = "literature_review"  # "what is published on X and Y?"
     STRUCTURE = "structure"                 # "what does X look like?"
     CRISPR = "crispr"                       # "how would CRISPR validate X?"
-    UNKNOWN = "unknown"
+    # The default, and NOT a failure to understand. A researcher typing a bare
+    # disease name wants the broad survey; calling that "unknown" told them the
+    # platform had not understood a question it had answered perfectly well.
+    OVERVIEW = "overview"
 
 
 # Ordered: the first pattern that matches wins, so narrow intents are listed
@@ -70,7 +73,7 @@ class AgentSpec:
 
 
 ALL = (Intent.TARGET_DISCOVERY, Intent.GENE_QUESTION, Intent.CLINICAL_LANDSCAPE,
-       Intent.LITERATURE_REVIEW, Intent.STRUCTURE, Intent.CRISPR, Intent.UNKNOWN)
+       Intent.LITERATURE_REVIEW, Intent.STRUCTURE, Intent.CRISPR, Intent.OVERVIEW)
 
 REGISTRY: dict[str, AgentSpec] = {
     s.name: s for s in [
@@ -78,15 +81,15 @@ REGISTRY: dict[str, AgentSpec] = {
         AgentSpec("disease", needs=("translator",), seconds_each=2.0, wanted_by=ALL),
         AgentSpec("gene", needs=("disease",), per_target=True, seconds_each=1.0,
                   wanted_by=(Intent.TARGET_DISCOVERY, Intent.GENE_QUESTION,
-                             Intent.CRISPR, Intent.STRUCTURE, Intent.UNKNOWN)),
+                             Intent.CRISPR, Intent.STRUCTURE, Intent.OVERVIEW)),
         AgentSpec("literature", needs=("disease",), per_target=True, seconds_each=3.0,
                   wanted_by=(Intent.TARGET_DISCOVERY, Intent.LITERATURE_REVIEW,
-                             Intent.GENE_QUESTION, Intent.CRISPR, Intent.UNKNOWN)),
+                             Intent.GENE_QUESTION, Intent.CRISPR, Intent.OVERVIEW)),
         AgentSpec("research", needs=("disease",), per_target=True, seconds_each=1.5,
                   wanted_by=(Intent.TARGET_DISCOVERY, Intent.CLINICAL_LANDSCAPE,
-                             Intent.UNKNOWN)),
+                             Intent.OVERVIEW)),
         AgentSpec("structure", needs=("disease",), per_target=True, seconds_each=1.0,
-                  wanted_by=(Intent.TARGET_DISCOVERY, Intent.STRUCTURE, Intent.UNKNOWN)),
+                  wanted_by=(Intent.TARGET_DISCOVERY, Intent.STRUCTURE, Intent.OVERVIEW)),
         AgentSpec("crispr", needs=("disease",), per_target=True, seconds_each=3.0,
                   wanted_by=(Intent.CRISPR,)),
         AgentSpec("examiner", needs=("disease",), per_target=True, seconds_each=50.0,
@@ -110,7 +113,9 @@ class Plan:
     stages: list[list[str]] = field(default_factory=list)   # concurrency waves
 
     def explain(self) -> str:
-        return (f"Read as a {self.intent.value.replace('_', ' ')} question. "
+        kind = ("broad overview" if self.intent is Intent.OVERVIEW
+                else self.intent.value.replace('_', ' '))
+        return (f"Read as a {kind} question. "
                 f"Running {len(self.selected)} agents over {self.n_targets} targets; "
                 f"skipping {len(self.skipped)}. Estimated {self.estimate_seconds:.0f}s.")
 
@@ -119,7 +124,7 @@ def classify(question: str) -> Intent:
     for intent, pat in PATTERNS:
         if pat.search(question):
             return intent
-    return Intent.UNKNOWN
+    return Intent.OVERVIEW
 
 
 def plan(question: str, *, n_targets: int = 8, force: tuple[str, ...] = (),

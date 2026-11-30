@@ -88,8 +88,10 @@ with an explicit pseudokinase exclusion list and pinned by two tests.
    structure agent still returns a plain dict.
 3. **Retries and backoff** in the orchestrator. Failures are isolated and
    recorded, but not retried.
-4. **UI surfacing** of the plan, the evidence grades and the execution trace —
-   all three exist in the API response and none is drawn yet.
+4. ~~UI surfacing of the plan, evidence grades and execution trace~~ — **done**.
+   The interface now draws the research plan (intent, execution waves, what was
+   skipped and why, per-agent timing), the evidence trail as a graded bar, and
+   the gene, literature and perturbation records inside each target.
 
 ## How to run
 

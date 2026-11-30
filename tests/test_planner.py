@@ -25,6 +25,19 @@ def test_intent_classification(q, expect):
     assert planner.classify(q) is expect
 
 
+def test_a_bare_disease_name_is_an_overview_not_a_failure():
+    """A researcher typing "psoriasis" has asked a perfectly good question.
+
+    It was classified UNKNOWN, and the interface told them the platform had not
+    understood a question it had just answered. The default intent is a broad
+    survey and is named as one.
+    """
+    p = planner.plan("psoriasis")
+    assert p.intent is Intent.OVERVIEW
+    assert "broad overview" in p.explain()
+    assert len(p.selected) >= 6          # the default runs the useful breadth
+
+
 def test_a_plan_does_not_run_every_agent():
     """The brief's central requirement: no fixed sequence regardless of question."""
     clinical = planner.plan("what is in clinical trials for psoriasis?")

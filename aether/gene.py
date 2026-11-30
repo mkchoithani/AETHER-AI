@@ -49,12 +49,18 @@ def _domains(entry: dict) -> list[str]:
 
 
 def _locations(entry: dict) -> list[str]:
-    out = []
+    """Distinct subcellular locations, in the order UniProt lists them.
+
+    UniProt repeats a location once per isoform or per supporting note, so the
+    raw list reads "Cytoplasm, Cytoskeleton, Cytoplasm". Deduplicated here
+    rather than in the interface, so every consumer gets the same answer.
+    """
+    out: list[str] = []
     for c in entry.get("comments", []):
         if c.get("commentType") == "SUBCELLULAR LOCATION":
             for loc in c.get("subcellularLocations", []):
                 v = (loc.get("location") or {}).get("value")
-                if v:
+                if v and v not in out:
                     out.append(v)
     return out[:6]
 

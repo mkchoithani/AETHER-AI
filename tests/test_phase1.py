@@ -94,6 +94,16 @@ def test_every_named_pseudokinase_pattern_is_excluded():
         assert not gene._has_real_kinase_domain([f"Some {d} domain"], "")
 
 
+def test_subcellular_locations_are_not_repeated():
+    """UniProt lists a location once per isoform; the raw list said
+    "Cytoplasm, Cytoskeleton, Cytoplasm"."""
+    entry = {"comments": [{"commentType": "SUBCELLULAR LOCATION",
+             "subcellularLocations": [{"location": {"value": "Cytoplasm"}},
+                                      {"location": {"value": "Cytoskeleton"}},
+                                      {"location": {"value": "Cytoplasm"}}]}]}
+    assert gene._locations(entry) == ["Cytoplasm", "Cytoskeleton"]
+
+
 def test_a_missing_function_is_a_gap_not_an_invention():
     """No curated FUNCTION comment must produce None, never a generated sentence."""
     text, experimental = gene._function_text({"comments": []})
